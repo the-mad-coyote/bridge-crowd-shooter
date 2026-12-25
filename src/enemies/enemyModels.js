@@ -108,6 +108,11 @@ const alienReady = new Promise((resolve) => {
           alienState.eyeMat = new THREE.MeshBasicMaterial({
             color: 0xff1a1a,
             toneMapped: false, // keep the glow vivid, unaffected by tonemapping
+            // v1.3.4: render the eyes cleanly on top of the face plane with
+            // zero z-fighting and zero parallax shift at any viewing angle.
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            polygonOffsetUnits: -2,
           });
         }
       }

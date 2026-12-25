@@ -16,7 +16,7 @@ const EYE_X_MIN = -0.11;
 const EYE_X_MAX = 0.11;
 const EYE_Y_MIN = 0.45;
 const EYE_Y_MAX = 0.545;
-const EYE_LIFT = 0.004; // nudge off the face surface — no z-fighting/occlusion
+const EYE_LIFT = 0.0002; // v1.3.4: flush against the face plane — polygonOffset (see enemyModels.js eyeMat) prevents z-fighting without parallax shift at angled views
 
 /**
  * Extract the baked eye-fan triangles from head-mesh into a standalone

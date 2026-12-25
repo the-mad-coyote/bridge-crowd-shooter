@@ -3,6 +3,15 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.3.4]
+- **Fix:** parallax drift when viewing alien eyes from an angle — the eye
+  overlay's `EYE_LIFT` was reduced from 0.004 to 0.0002 (flush against the
+  face plane) and the glowing red `MeshBasicMaterial` now uses
+  `polygonOffset: true`, `polygonOffsetFactor: -2`, `polygonOffsetUnits: -2`,
+  so WebGL renders the eyes cleanly on top of the face with zero z-fighting
+  and zero parallax shift at any viewing angle (most visible on distant
+  InstancedMesh rows).
+
 ## [1.3.3]
 - **Fix:** slight eye drift during the head idle animation — the near-tier
   eye overlay is now extracted with its `skinIndex`/`skinWeight` vertex
