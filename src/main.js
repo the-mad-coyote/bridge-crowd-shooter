@@ -5,7 +5,7 @@ import { Crowd } from './crowd.js';
 import { ProjectileSystem } from './projectiles.js';
 import { Effects } from './effects.js';
 import { GateManager } from './gates.js';
-import { EnemyManager, BarrelManager } from './enemies.js';
+import { EnemyManager, BarrelManager } from './enemies/index.js';
 import { buildLevelLayout } from './level.js';
 import { PadTrack } from './pads.js';
 

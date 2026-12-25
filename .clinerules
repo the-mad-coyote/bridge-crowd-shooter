@@ -1,0 +1,11 @@
+# Project rules
+
+## Code organization
+- Keep every module under 250 lines; split large files into focused modules
+  with a barrel `index.js` re-exporting the public surface.
+
+## Workflow
+- Read only the line ranges you need (ranged reads) instead of loading whole
+  large files.
+- Keep thinking concise; prefer short plans and direct edits.
+- Verify with `npm run build` before committing.

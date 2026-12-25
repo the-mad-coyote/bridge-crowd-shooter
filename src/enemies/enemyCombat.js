@@ -1,0 +1,210 @@
+// Simulation methods: debug elite spawning, spawn-placement helpers, bullet
+// hit tests, and the per-frame horde/boss `update` loop.
+import { SETTINGS } from '../settings.js';
+import { DEBUG_CAPACITY, _enemyPos } from './enemyModels.js';
+
+export const combatMethods = {
+  /**
+   * Developer-debug spawn (debug mode `0` key): embed a single Super Soldier
+   * at (x, z) so the elite pipeline (3x body, riot shield, floating HP bar,
+   * wide hit radius, 3-soldier clash) can be tested instantly. Draws from
+   * the DEBUG_CAPACITY instance slots reserved beyond the carpet; when the
+   * reserve is exhausted the oldest debug elite is recycled. Returns the
+   * elite enemy record.
+   */
+  spawnDebugElite(x, z) {
+    const cfg = SETTINGS.enemies;
+    const eliteCfg = cfg.elite;
+    const hp = cfg.hp + (this.layout.stage - 1) * SETTINGS.stage.enemyHpPerStage;
+    const eliteHp = Math.round(hp * eliteCfg.hpFactor);
+
+    let index;
+    if (this._debugElites.length < DEBUG_CAPACITY) {
+      index = this._debugSlotBase + this._debugElites.length;
+    } else {
+      const oldest = this._debugElites.shift();
+      if (oldest.alive) this._removeEnemy(oldest);
+      index = oldest.index; // reuse the freed reserved slot
+    }
+
+    const e = {
+      x,
+      z,
+      rotY: 0, // faces +Z, toward the incoming squad
+      hpLeft: eliteHp,
+      hpMax: eliteHp,
+      alive: true,
+      index,
+      elite: true,
+    };
+    this.enemies.push(e);
+    this._debugElites.push(e);
+    this._writeEnemyMatrix(e);
+    return e;
+  },
+  /** True when a z coordinate falls inside one of the bridge divider sections. */
+  _inDividerSection(z) {
+    for (const sec of SETTINGS.bridge.dividerSections) {
+      if (z <= sec.zStart && z >= sec.zEnd) return true;
+    }
+    return false;
+  },
+
+  /** True when (x, z) overlaps a gate panel or barrel — keep the carpet clear. */
+  _nearObstacle(x, z) {
+    for (const g of this.layout.gates) {
+      if (Math.abs(z - g.z) < 1.4) return true;
+    }
+    for (const b of this.layout.barrels) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      if (dx * dx + dz * dz < 1.0) return true;
+    }
+    return false;
+  },
+
+  /** True when x falls in the wave's lateral gap band (tactical corridor). */
+  _inLateralGap(x, style) {
+    if (!style) return false;
+    const w = SETTINGS.enemies.gaps.width;
+    const carpet = SETTINGS.enemies.carpet;
+    if (style === 'left') return x < carpet.xMin + w;
+    if (style === 'right') return x > carpet.xMax - w;
+    if (style === 'center') return Math.abs(x) < w / 2;
+    return false;
+  },
+
+  /** Bullet hit test against enemy soldiers. Consumes the bullet on a hit. */
+  hitTest(pos) {
+    const cfg = SETTINGS.enemies;
+    const eliteCfg = cfg.elite;
+    // Active-range culling: bullets only ever travel ~maxRange ahead of the
+    // squad, so enemies farther than activeRange away can never be hit.
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.abs(e.z - this._squadZ) >= cfg.activeRange) continue;
+      const dx = pos.x - e.x;
+      const dz = pos.z - e.z;
+      // Elites have a wider hit radius matching their 3x body.
+      const r = e.elite ? eliteCfg.hitRadius : 0.55;
+      if (dx * dx + dz * dz > r * r) continue;
+      if (pos.y < 0 || pos.y > (e.elite ? eliteCfg.hitMaxY : 1.3)) continue;
+      // v1.1.4: frontal shield armor. Bullets landing on the elite's facing
+      // hemisphere (the squad side — rotY tracks the squad every frame) are
+      // deflected by the riot shield and deal only `damageMultiplier` (~30%)
+      // damage with metallic ricochet sparks; flank/rear hits bypass the
+      // shield and deal full damage.
+      let dmg = cfg.bulletDamage;
+      let shielded = false;
+      if (e.elite) {
+        const frontal = dx * Math.sin(e.rotY) + dz * Math.cos(e.rotY);
+        if (frontal > 0) {
+          dmg *= eliteCfg.damageMultiplier;
+          shielded = true;
+        }
+      }
+      e.hpLeft -= dmg;
+      if (shielded) {
+        this.effects.burst(pos, 0xcfd8e6, 2, 0.45); // metallic shield sparks
+      } else {
+        this.effects.hitFlash(pos);
+      }
+      if (e.hpLeft <= 0) {
+        this.effects.burst(
+          _enemyPos.set(e.x, e.elite ? 2.4 : 0.8, e.z),
+          0xff6655,
+          e.elite ? 16 : 8,
+          e.elite ? 1.1 : 0.6
+        );
+        this._removeEnemy(e);
+        if (this.onEnemyKilled) this.onEnemyKilled();
+      } else if (e.elite && e._eliteView) {
+        e._eliteView.hpLabel.set(String(Math.ceil(e.hpLeft))); // redraw only on change
+      }
+      return true;
+    }
+
+    // The boss takes bullet damage too (weapon upgrades matter in the fight)
+    const boss = this.boss;
+    if (boss && boss.alive) {
+      const bdx = pos.x - boss.mesh.position.x;
+      const bdz = pos.z - boss.mesh.position.z;
+      if (bdx * bdx + bdz * bdz < boss.hitRadius * boss.hitRadius && pos.y > 0 && pos.y < boss.hitMaxY) {
+        boss.hpLeft -= cfg.bulletDamage;
+        this.effects.hitFlash(pos);
+        if (boss.hpLeft <= 0) {
+          this._defeatBoss();
+        } else {
+          boss.hp.set(String(Math.ceil(boss.hpLeft)));
+        }
+        return true;
+      }
+    }
+    return false;
+  },
+
+  update(dt, crowdCenter) {
+    const cfg = SETTINGS.enemies;
+    this._squadZ = crowdCenter.z;
+
+    // Cull dead entries and enemies far behind the squad so the enemy list
+    // (and hit tests) stay cheap over a long carpet run.
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.alive) {
+        this.enemies.splice(i, 1);
+      } else if (e.z > crowdCenter.z + 25) {
+        if (e._eliteView) this._removeEliteView(e);
+        this._hideEnemy(e);
+        e.alive = false;
+        this.enemies.splice(i, 1);
+      }
+    }
+
+    // Active-range simulation: the whole carpet is rendered, but only enemies
+    // within activeRange of the squad rotate to face it and can clash.
+    // Enemies are stationary (speed 0) and hold their ground.
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.abs(e.z - crowdCenter.z) >= cfg.activeRange) continue;
+      const dx = crowdCenter.x - e.x;
+      const dz = crowdCenter.z - e.z;
+      const d = Math.hypot(dx, dz) || 0.0001;
+      e.rotY = Math.atan2(dx, dz);
+      this._writeEnemyMatrix(e);
+
+      if (d < cfg.clashRadius) {
+        this.effects.burst(
+          _enemyPos.set(e.x, e.elite ? 1.6 : 0.8, e.z),
+          0xff6655,
+          e.elite ? 12 : 6,
+          0.55
+        );
+        this._removeEnemy(e);
+        // The elite Super Soldier cancels 3 player soldiers instead of 1.
+        const losses = e.elite ? cfg.elite.clashSoldiers : 1;
+        for (let i = 0; i < losses; i++) this.crowd.loseSoldier();
+      }
+    }
+
+    // Two-tier alien LOD: near-tier pool clones advance here; the far tier is
+    // drawn by the instanced alien batches (matrices kept in sync above).
+    this._syncAlienModels(crowdCenter.z, dt);
+
+    // Elite Super Soldiers: dedicated 3x clones within the near band.
+    this._syncEliteModels(crowdCenter.z, dt);
+
+    // Upload instance matrix changes (kills, clashes, facing updates)
+    if (this._matrixDirty) {
+      this.bodyInst.instanceMatrix.needsUpdate = true;
+      this.headInst.instanceMatrix.needsUpdate = true;
+      if (this.alienBodyInst) {
+        this.alienBodyInst.instanceMatrix.needsUpdate = true;
+        this.alienHeadInst.instanceMatrix.needsUpdate = true;
+      }
+      this._matrixDirty = false;
+    }
+
+    this._updateBoss(dt, crowdCenter);
+  },
+};

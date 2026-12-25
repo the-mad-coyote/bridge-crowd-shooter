@@ -91,8 +91,13 @@ export class GateManager {
       // Pass-through detection: squad center crossed the gate plane
       if (!gate.passed && crowd.center.z <= gate.z) {
         gate.passed = true;
-        this._applyPanel(gate.left, true, crowd);
-        this._applyPanel(gate.right, false, crowd);
+        // v1.1.5: only the panel on the squad's side of the centerline
+        // applies (x < 0 counts as left, matching Crowd.countSide). Both
+        // panels used to fire unconditionally, so a squad locked in one
+        // lane at a +5 / −3 gate netted +2 without ever touching the blue
+        // panel — red gates appeared to ADD soldiers.
+        const isLeft = crowd.center.x < 0;
+        this._applyPanel(isLeft ? gate.left : gate.right, isLeft, crowd);
       }
 
       // Fade panels out shortly after the squad passes

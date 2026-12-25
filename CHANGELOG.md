@@ -3,6 +3,26 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.5]
+- **Fix:** elite Super Soldier shield pose. The idle animation clip overwrites
+  the `arm-left` bone every frame, so the shield (parented to that bone) drifted
+  out of the elite's hand. The shield is now parented with
+  `matrixAutoUpdate = false` and its local matrix re-solved every frame after
+  `mixer.update(dt)` (`_poseEliteShield`), with the arm posed at
+  (-0.8, 0, -0.35) so the slab reads in front of the chest.
+- **Fix:** red (−N) gates no longer appear to *add* soldiers. Both gate panels
+  used to apply on pass-through, so a squad locked in one lane netted the wrong
+  side's delta (e.g. +5/−3 → +2 without touching the blue panel). Now only the
+  panel on the squad's side of the centerline applies (`x < 0` = left, matching
+  `Crowd.countSide`).
+- **Change:** split the ~1400-line `src/enemies.js` monolith into `src/enemies/`
+  modules, all under the 250-line target: `barrels.js` (BarrelManager + upgrade
+  pickups), `enemyModels.js` (shared geos/mats, alien + shield glb loads,
+  scratch objects), `enemyHordes.js` (EnemyManager core: waves, spawning,
+  reset/rebuild), `enemyInstancing.js`, `enemyAliens.js`, `enemyElites.js`,
+  `enemyCombat.js`, `enemyBoss.js` (prototype mixins) and `index.js` (public
+  barrel — `main.js` import surface unchanged).
+
 ## [1.1.4]
 - **Fix:** red (−N) gate panels no longer subtract the soldiers a paired green
   (+N) pad just added on the same gate. `Crowd.setCount()` now places every
