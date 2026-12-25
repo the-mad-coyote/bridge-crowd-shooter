@@ -3,6 +3,17 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.8]
+- **Fix:** Super Soldier shield mount. The riot shield is now attached to the
+  bent `arm-right` bone (the arm the idle clip already holds forward) instead
+  of `arm-left`, its top edge sits below the chin/mouth so the elite's entire
+  face stays clearly visible, and the slab is pushed further forward (+Z in
+  model space) for clear torso-to-shield gap (`_attachShield`). Facing is
+  unchanged — the elite and shield still face the player.
+- **Fix:** `arm-left` no longer sticks out empty to the side. The v1.1.7
+  forward-swing override is removed; the left arm hangs relaxed at the side
+  in its natural idle pose (`_poseEliteShield`).
+
 ## [1.1.7]
 - **Fix:** Super Soldier shield position. The riot shield sat too high
   (covering the elite's eyes/face) and flush against the chest. Its top edge

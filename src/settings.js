@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.1.7';
+export const GAME_VERSION = '1.1.8';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -179,9 +179,10 @@ export const SETTINGS = {
     // regular formation — a deterministic cadence (v1.1.1's per-wave chance
     // roll is gone, and its spliced elite was never committed, so none
     // spawned). Same alien model at 3x scale, a cloned
-    // /models/shield-rectangle.glb riot shield (v1.1.4: gripped at 1.25x the
-    // v1.1.3 torso-cover size on the 'arm-left' bone with a slight backward
-    // lean, falling back to a wrap-space placement) that deflects ~70% of
+    // /models/shield-rectangle.glb riot shield (v1.1.8: mounted on the bent
+    // 'arm-right' bone with its top edge below the chin and extra forward
+    // torso clearance; v1.1.4: gripped at 1.25x the v1.1.3 torso-cover size,
+    // falling back to a wrap-space placement) that deflects ~70% of
     // frontal hits (`damageMultiplier` 0.3 — bullets landing on the elite's
     // facing hemisphere are shielded; flank/rear hits deal full damage), 7x
     // base HP (v1.1.4 retune: 35 HP at stage 1, offsetting the shield armor),
@@ -201,7 +202,7 @@ export const SETTINGS = {
       clashSoldiers: 3, // player soldiers cancelled in a clash (regular: 1)
       shieldUrl: '/models/shield-rectangle.glb',
       shieldHeight: 1.925, // world height — v1.1.3: halved from 3.85 so the riot shield covers the torso instead of towering over the head
-      shieldScale: 1.25, // v1.1.4: grip scale multiplier on top of shieldHeight (arm-left attachment)
+      shieldScale: 1.25, // v1.1.4: grip scale multiplier on top of shieldHeight (v1.1.8: arm-right attachment)
       labelHeight: 0.7, // world height of the floating HP bar sprite
     },
     // Animated 3D alien model (character-alien.glb, loaded once at startup).

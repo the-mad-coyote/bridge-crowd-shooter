@@ -40,8 +40,9 @@ export const eliteMethods = {
   },
 
   /**
-   * Attach a cloned shield-rectangle mesh to an elite view. Parented to the
-   * 'arm-left' bone, but the local matrix is re-solved EVERY FRAME by
+   * Attach a cloned shield-rectangle mesh to an elite view. v1.1.8: parented
+   * to the 'arm-right' bone — the arm the idle clip already bends forward in
+   * a holding pose — while the local matrix is re-solved EVERY FRAME by
    * `_poseEliteShield()` after the mixer update, so the idle clip can never
    * drag the shield out of its grip pose — v1.1.4 solved it once at the bind
    * pose and the clip overwrote the arm on the very next frame. Fallback: a
@@ -59,22 +60,28 @@ export const eliteMethods = {
     const s =
       (eliteCfg.shieldHeight / Math.max(box.max.y - box.min.y, 1e-4)) *
       (eliteCfg.shieldScale ?? 1);
-    // v1.1.7: lower the slab so its TOP edge sits at shoulder/chin height
-    // (the face stays clearly visible — v1.1.5 centered it on the torso,
-    // which put the top edge over the elite's eyes) and push it further
-    // forward for a clear gap between the body and the shield.
+    // v1.1.8: mount the slab on the bent 'arm-right' (the holding-pose arm),
+    // drop its TOP edge below the chin/mouth so the entire face stays clearly
+    // visible (v1.1.7 anchored the top edge AT the chin line, which still
+    // covered the mouth) and push it further forward (+Z in model space) for
+    // a clear gap between the chest and the shield. Facing is unchanged —
+    // the wrap's Y-rotation already turns the elite (and the upright slab)
+    // toward the player.
     const modelH = SETTINGS.enemies.model.height * eliteCfg.scale;
     const chinY = modelH * 0.7; // shoulder/chin line on the 3x alien
+    const topDrop = 0.35; // v1.1.8: top edge sits this far BELOW the chin line
+    const forwardZ = 1.55; // v1.1.8: was 1.25 — extra torso clearance
     // The glb origin sits at the slab's BOTTOM edge, so dropping the origin
-    // by the full scaled height puts the TOP edge exactly at chinY.
+    // by the full scaled height (plus the extra drop) puts the TOP edge
+    // exactly at chinY - topDrop.
     const desired = new THREE.Matrix4().compose(
-      new THREE.Vector3(0, chinY - (box.max.y - box.min.y) * s, 1.25),
+      new THREE.Vector3(0, chinY - topDrop - (box.max.y - box.min.y) * s, forwardZ),
       new THREE.Quaternion(), // upright, no tilt
       new THREE.Vector3(s, s, s)
     );
     let bone = null;
     view.body.traverse((o) => {
-      if (!bone && o.name === 'arm-left') bone = o;
+      if (!bone && o.name === 'arm-right') bone = o;
     });
     view.shieldBone = bone;
     view.shieldDesired = desired;
@@ -91,22 +98,18 @@ export const eliteMethods = {
   },
 
   /**
-   * v1.1.5: pose the elite's left arm and re-solve the shield's local matrix.
-   * MUST run after `mixer.update(dt)` every frame — the idle clip writes the
-   * arm rotation each frame, so a one-time pose never survives. The re-solve
-   * pins the shield's world pose to `view.shieldDesired` (wrap-local: torso
-   * front, upright, `shieldScale`), so the slab stays in the grip position
-   * even while the shoulder chain animates.
+   * v1.1.8: re-solve the shield's local matrix every frame. The shield is
+   * parented to the bent 'arm-right' bone, but the idle clip animates that
+   * bone too, so the local matrix is re-derived from the bone's current world
+   * transform after every `mixer.update(dt)` to pin the shield's world pose
+   * to `view.shieldDesired` (wrap-local: torso front, top edge below the
+   * chin, `shieldScale`). arm-left is deliberately left to the idle clip —
+   * it hangs relaxed at the side (the v1.1.7 forward-swing override that
+   * made it stick out empty is removed).
    */
   _poseEliteShield(view) {
     const bone = view.shieldBone;
     if (!bone || !view.shield) return;
-    // v1.1.7 grip pose: character-alien.glb has a single-bone arm-left (no
-    // elbow joint), so swing the whole arm forward (rotation.x) and tuck it
-    // inward (rotation.y/z) toward the back center of the slab — the hand
-    // reads as hidden behind the shield holding it up instead of sticking
-    // out sideways. Overwrites the clip's arm-left track for this frame.
-    bone.rotation.set(-1.2, 0.2, -0.1);
     view.wrap.updateMatrixWorld(true);
     const desiredWorld = _mat4.copy(view.wrap.matrixWorld).multiply(view.shieldDesired);
     view.shield.matrix.copy(bone.matrixWorld).invert().multiply(desiredWorld);
