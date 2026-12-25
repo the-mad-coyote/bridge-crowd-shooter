@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.1.11';
+export const GAME_VERSION = '1.2.0';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -202,6 +202,18 @@ export const SETTINGS = {
       hitRadius: 1.5, // bullet hit radius (regular enemies: 0.55)
       hitMaxY: 3.9, // bullet hit height window (regular enemies: 1.3)
       clashSoldiers: 3, // player soldiers cancelled in a clash (regular: 1)
+      // v1.2.0: 3x sword + animated 2-strike melee. The elite no longer trades
+      // lives on contact — when the squad closes within `meleeRange` it runs a
+      // windup → slash → recover swing state machine; each landed slash removes
+      // `strikeFractions[strike]` of the squad (strike 1 = 50%, strike 2 = 100%
+      // → game over via the existing `soldiers.length === 0` check).
+      swordUrl: '/models/weapon-sword.glb',
+      swordScale: 3, // sword glb scale (grip at origin, blade +Y, ~0.448 tall)
+      meleeRange: 3.5, // squad-center distance that triggers a swing
+      swingWindup: 0.45, // seconds — sword raised back over the shoulder
+      swingSlash: 0.25, // seconds — sword swung down/forward (strike lands at end)
+      swingRecover: 0.35, // seconds — sword returns to the ready pose
+      strikeFractions: [0.5, 1.0], // squad fraction removed by strike 1, then strike 2
       shieldUrl: '/models/shield-rectangle.glb',
       shieldHeight: 1.925, // world height — v1.1.3: halved from 3.85 so the riot shield covers the torso instead of towering over the head
       shieldScale: 1.25, // v1.1.4: grip scale multiplier on top of shieldHeight (v1.1.10: root-space mount)

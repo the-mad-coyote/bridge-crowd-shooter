@@ -3,9 +3,42 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.2.0]
+- **Feature:** Super Soldier 3x sword + animated two-strike melee attack. Each
+  elite now carries a 3x-scaled sword (`elite.swordScale` 3, `/models/
+  weapon-sword.glb` — grip at the origin, blade along +Y, ~0.448 units tall)
+  parented to its `arm-right` bone at the hand (`(-0.284, 0, 0.03)` in bone
+  space, where the T-pose arm geometry ends), with the local scale compensating
+  for the 3x body so the sword stays proportional. Unlike the shield (root-space
+  parented because the Blender-exported bone axes are twisted), the sword rides
+  the bone directly, so it sweeps with the swing for free.
+- **Feature:** animated melee state machine replaces the elite contact trade.
+  `_updateEliteSwing` (`src/enemies/enemyCombat.js`) runs idle → windup →
+  slash → recover: when the squad closes within `elite.meleeRange` (3.5) the
+  elite raises its sword (windup, `swingWindup` 0.45s), swings it down/forward
+  (slash, `swingSlash` 0.25s — the strike lands at the end of the phase),
+  recovers (`swingRecover` 0.35s), then immediately winds up strike 2. Strike 1
+  removes `strikeFractions[0]` (50%) of the squad; strike 2 removes
+  `strikeFractions[1]` (100% of what remains) → game over via the existing
+  `soldiers.length === 0` check. Each strike bursts impact particles at the
+  squad's leading edge (`crowd.center`). The elite itself is only removed by
+  bullets, never by contact.
+- **Feature:** swing arm animation. `_poseEliteArms(view, e)` now drives the
+  right arm through `eliteSwingArmRotation` (smoothstep-interpolated
+  `SWING_POSE_REST/WINDUP/SLASH` Eulers) while the swing is active, so the
+  sword sweeps overhead → down/forward toward the squad; the shield bob and the
+  left-arm tuck are unchanged. Idle (or no swing yet) keeps the bind-identity
+  rest pose (arm out to the side, blade straight up).
+- **Change:** `swordState`/`swordReady` loader added to `enemyModels.js`
+  (loaded once at startup; on failure the elites simply fight swordless).
+  `enemyHordes.js` attaches swords to already-built elite views once the glb
+  resolves; `enemyElites.js` `_buildEliteView`/`_attachSword` build the view and
+  mount the sword (falling back to the wrap-space shield mount if the bone is
+  missing).
+
 ## [1.1.11]
 - **Fix:** Super Soldier shield pushed forward in front of the hand. The
-  root-space shield mount moved from `z = 0.32` to `z = 0.58`
+  root-space shield mount moved from `z = 0.32` to `z = 1.58`
   (`SHIELD_Z` in `src/enemies/enemyElites.js`), so the slab now sits
   cleanly in front of the outstretched left hand — the posed arm reaches
   ~0.5 forward, and the old 0.32 mount let the hand poke through the front

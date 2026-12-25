@@ -42,6 +42,67 @@ export const combatMethods = {
     this._writeEnemyMatrix(e);
     return e;
   },
+
+  /**
+   * v1.2.0 elite sword-swing state machine. Phases: idle → windup → slash →
+   * recover. When the squad closes within `elite.meleeRange`, the elite raises
+   * its 3x sword (windup), swings it down/forward (slash — the strike lands at
+   * the end of the phase), recovers, then immediately winds up strike 2.
+   * Strike 1 removes `strikeFractions[0]` (50%) of the squad; strike 2 removes
+   * `strikeFractions[1]` (100% of what remains) → game over.
+   */
+  _updateEliteSwing(e, d, dt) {
+    const ec = SETTINGS.enemies.elite;
+    if (!e._swing) e._swing = { phase: 'idle', timer: 0, strike: 0 };
+    const swing = e._swing;
+    swing.timer += dt;
+
+    if (swing.phase === 'idle') {
+      if (d < ec.meleeRange && swing.strike < ec.strikeFractions.length) {
+        swing.phase = 'windup';
+        swing.timer = 0;
+      }
+      return;
+    }
+    if (swing.phase === 'windup') {
+      if (swing.timer >= ec.swingWindup) {
+        swing.phase = 'slash';
+        swing.timer = 0;
+      }
+      return;
+    }
+    if (swing.phase === 'slash') {
+      if (swing.timer >= ec.swingSlash) {
+        swing.strike += 1;
+        this._applyEliteStrike(e, swing.strike);
+        swing.phase = 'recover';
+        swing.timer = 0;
+      }
+      return;
+    }
+    // recover → straight into the next windup while strikes remain (the 2-hit
+    // combo chains), otherwise back to idle.
+    if (swing.timer >= ec.swingRecover) {
+      swing.phase = swing.strike < ec.strikeFractions.length ? 'windup' : 'idle';
+      swing.timer = 0;
+    }
+  },
+
+  /** Land one elite sword strike: impact burst + remove the squad fraction. */
+  _applyEliteStrike(e, strikeNum) {
+    const ec = SETTINGS.enemies.elite;
+    const fraction = ec.strikeFractions[strikeNum - 1] ?? 1;
+    // Slash impact particles at the squad's leading edge.
+    this.effects.burst(
+      _enemyPos.set(this.crowd.center.x, 1.0, this.crowd.center.z),
+      0xff6655,
+      14,
+      0.8
+    );
+    const losses = Math.ceil(this.crowd.soldiers.length * fraction);
+    for (let i = 0; i < losses; i++) this.crowd.loseSoldier();
+  },
+
   /** True when a z coordinate falls inside one of the bridge divider sections. */
   _inDividerSection(z) {
     for (const sec of SETTINGS.bridge.dividerSections) {
@@ -173,17 +234,18 @@ export const combatMethods = {
       e.rotY = Math.atan2(dx, dz);
       this._writeEnemyMatrix(e);
 
-      if (d < cfg.clashRadius) {
-        this.effects.burst(
-          _enemyPos.set(e.x, e.elite ? 1.6 : 0.8, e.z),
-          0xff6655,
-          e.elite ? 12 : 6,
-          0.55
-        );
+      if (e.elite) {
+        // v1.2.0: the elite Super Soldier fights with its 3x sword — an
+        // animated 2-strike melee state machine (windup → slash → recover)
+        // replaces the old contact trade. Strike 1 removes half the squad,
+        // strike 2 removes the rest (game over via the main.js
+        // `soldiers.length === 0` check). The elite itself is only removed by
+        // bullets, never by contact.
+        this._updateEliteSwing(e, d, dt);
+      } else if (d < cfg.clashRadius) {
+        this.effects.burst(_enemyPos.set(e.x, 0.8, e.z), 0xff6655, 6, 0.55);
         this._removeEnemy(e);
-        // The elite Super Soldier cancels 3 player soldiers instead of 1.
-        const losses = e.elite ? cfg.elite.clashSoldiers : 1;
-        for (let i = 0; i < losses; i++) this.crowd.loseSoldier();
+        this.crowd.loseSoldier();
       }
     }
 

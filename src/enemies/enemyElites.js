@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SETTINGS } from '../settings.js';
-import { alienState, shieldState } from './enemyModels.js';
+import { alienState, shieldState, swordState, swordReady } from './enemyModels.js';
 import { makeHpLabel } from './barrels.js';
 
 // v1.1.11 shield placement, in wrap/root space (wrap origin = the elite's
@@ -17,7 +17,45 @@ import { makeHpLabel } from './barrels.js';
 // arm reaches ~0.5 forward) without the hand poking through the shield's
 // front face — the hand stays tucked fully behind the slab.
 const SHIELD_Y = 0.28;
-const SHIELD_Z = 0.58;
+const SHIELD_Z = 1.58;
+
+// v1.2.0 sword-swing keyframes for the `arm-right` bone (Euler XYZ, applied
+// Z-then-Y-then-X). The bind pose is a T-pose: the right arm extends along
+// −X and the sword (grip at its origin, blade +Y) is parented to the hand at
+// ≈(−0.284, 0, 0.03), so at rest the blade points straight up. The windup
+// raises the arm overhead (Z → ≈ −97°) drawing the sword back; the slash
+// sweeps it down/forward toward the squad (X → ≈ +92°, arm ends pointing
+// ≈ +Z); recover lerps back to the rest pose. Smoothstep-eased per phase.
+const SWING_POSE_REST = { x: 0, y: 0, z: 0 };
+const SWING_POSE_WINDUP = { x: 0.3, y: 0.4, z: -1.7 };
+const SWING_POSE_SLASH = { x: 1.6, y: 0.2, z: -1.2 };
+
+/** Write the arm-right Euler rotation for the current swing phase into `out`. */
+function eliteSwingArmRotation(swing, out) {
+  const ec = SETTINGS.enemies.elite;
+  let from = SWING_POSE_REST;
+  let to = SWING_POSE_REST;
+  let t = 1;
+  if (swing.phase === 'windup') {
+    from = SWING_POSE_REST;
+    to = SWING_POSE_WINDUP;
+    t = Math.min(swing.timer / ec.swingWindup, 1);
+  } else if (swing.phase === 'slash') {
+    from = SWING_POSE_WINDUP;
+    to = SWING_POSE_SLASH;
+    t = Math.min(swing.timer / ec.swingSlash, 1);
+  } else if (swing.phase === 'recover') {
+    from = SWING_POSE_SLASH;
+    to = SWING_POSE_REST;
+    t = Math.min(swing.timer / ec.swingRecover, 1);
+  }
+  const s = t * t * (3 - 2 * t); // smoothstep — snappy windup/slash, soft recover
+  out.set(
+    from.x + (to.x - from.x) * s,
+    from.y + (to.y - from.y) * s,
+    from.z + (to.z - from.z) * s
+  );
+}
 
 export const eliteMethods = {
 
@@ -61,9 +99,37 @@ export const eliteMethods = {
       e.z
     );
     this.group.add(hpLabel.sprite);
-    e._eliteView = { wrap, body, mixer: null, hpLabel, shield: null, armLeft, armRight, time: 0 };
+    e._eliteView = { wrap, body, mixer: null, hpLabel, shield: null, sword: null, armLeft, armRight, time: 0 };
     this._attachShield(e);
-    this._poseEliteArms(e._eliteView); // lock the rest + grip pose immediately
+    this._attachSword(e); // v1.2.0: 3x sword in the free right hand
+    this._poseEliteArms(e._eliteView, e); // lock the rest + grip pose immediately
+  },
+
+  /**
+   * v1.2.0: attach the 3x sword to an elite view. The sword glb's grip sits at
+   * its origin with the blade along +Y, so it is parented to the `arm-right`
+   * bone at the hand (≈(−0.284, 0, 0.03) in bone space — the bind pose is a
+   * T-pose with identity joint rotations, so bone axes align with root axes)
+   * and rides the swing animation for free. The bone lives inside `body`
+   * (scaled `alienState.scale × elite.scale`), so the local scale compensates
+   * (`swordScale / bodyScale`) to keep the blade at `swordScale ×` its native
+   * ~0.448 height in world space. Falls back to the wrap root if the bone is
+   * missing (instanced-only fallback). Geometries/materials are template-
+   * shared and never disposed here; `_removeEliteView` drops the clone with
+   * the wrap.
+   */
+  _attachSword(e) {
+    const view = e._eliteView;
+    if (!view || view.sword || !swordState.template) return;
+    const eliteCfg = SETTINGS.enemies.elite;
+    const sword = swordState.template.clone(true); // shares geometry/material
+    sword.name = 'elite-sword';
+    const bodyScale = view.body.scale.x || 1;
+    sword.position.set(-0.284, 0, 0.03); // grip at the right hand (bone space)
+    sword.scale.setScalar(eliteCfg.swordScale / bodyScale);
+    const armRight = view.armRight;
+    (armRight || view.wrap).add(sword);
+    view.sword = sword;
   },
 
   /**
@@ -101,22 +167,30 @@ export const eliteMethods = {
    * the glb's idle clip flails both arm bones every frame, which is what
    * dragged the shield behind the back and stuck the arms in a T-pose).
    * The glb's bind pose is a T-pose — every bone rest rotation is identity
-   * and the arm geometry extends along ±X in bind space — so both arms are
-   * rotated OUT of it into a natural rest with clean, deterministic Euler
-   * angles: 'arm-right' hangs straight down at his right side
-   * (`rotation.set(0, 0, 0)`), 'arm-left' swings forward + inward (Z −1.22
-   * rad ≈ −70°, X −0.35 rad ≈ −20°) so his left hand tucks behind the
-   * root-space shield instead of sticking out sideways. The left arm's
-   * forward swing is synced with the shield's `sin(time * 3) * 0.02`
-   * vertical bob.
+   * and the arm geometry extends along ±X in bind space. 'arm-left' swings
+   * forward + inward (Z −1.22 rad ≈ −70°, X −0.35 rad ≈ −20°) so his left
+   * hand tucks behind the root-space shield instead of sticking out sideways,
+   * synced with the shield's `sin(time * 3) * 0.02` vertical bob.
+   *
+   * v1.2.0: 'arm-right' holds the 3x sword (parented to the bone, blade +Y =
+   * straight up at the rest identity). When the elite's `_swing` state machine
+   * is active (windup/slash/recover) the right arm is driven through
+   * `eliteSwingArmRotation` instead of the rest pose, so the sword sweeps
+   * overhead → down/forward toward the squad; the sword rides the bone for
+   * free. Idle (or no swing yet) keeps the bind-identity rest pose.
    */
-  _poseEliteArms(view) {
+  _poseEliteArms(view, e) {
     if (view.shield) {
       view.shield.position.y = SHIELD_Y + Math.sin(view.time * 3) * 0.02;
     }
     if (view.armRight) {
-      // Hangs down at his right side — completely still (bind identity).
-      view.armRight.rotation.set(0, 0, 0);
+      const swing = e && e._swing;
+      if (swing && swing.phase !== 'idle') {
+        eliteSwingArmRotation(swing, view.armRight.rotation);
+      } else {
+        // Rest: bind identity — arm out to the side, sword blade straight up.
+        view.armRight.rotation.set(0, 0, 0);
+      }
     }
     if (view.armLeft) {
       // Forward swing synced with the shield bob (a touch more forward at
@@ -159,7 +233,7 @@ export const eliteMethods = {
         v.wrap.rotation.y = e.rotY;
         if (v.mixer) v.mixer.update(dt);
         v.time += dt;
-        this._poseEliteArms(v); // v1.1.10: arms are mixer-free — pose + bob
+        this._poseEliteArms(v, e); // v1.2.0: arms mixer-free — pose + swing + bob
         if (!e._eliteShown) {
           e._eliteShown = true;
           this._hideEnemy(e); // zero the instanced matrices (no double-draw)

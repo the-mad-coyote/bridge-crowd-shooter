@@ -118,6 +118,31 @@ const shieldReady = new Promise((resolve) => {
   );
 });
 
+// --- Sword model for the elite Super Soldiers (v1.2.0) -------------------------
+// /models/weapon-sword.glb: grip at the origin, blade along +Y, ~0.448 units
+// tall. Loaded ONCE at startup; on failure the elites simply fight swordless
+// (the shield + instanced fallbacks still render).
+const swordState = {
+  template: null,
+  failed: false,
+};
+
+const swordReady = new Promise((resolve) => {
+  new GLTFLoader().load(
+    SETTINGS.enemies.elite.swordUrl,
+    (gltf) => {
+      gltf.scene.updateMatrixWorld(true);
+      swordState.template = gltf.scene;
+      resolve();
+    },
+    undefined,
+    () => {
+      swordState.failed = true;
+      resolve();
+    }
+  );
+});
+
 // Scratch objects for instanced matrix writes — zero per-frame allocation
 const _mat4 = new THREE.Matrix4();
 const _quat = new THREE.Quaternion();
@@ -140,6 +165,8 @@ export {
   alienReady,
   shieldState,
   shieldReady,
+  swordState,
+  swordReady,
   _mat4,
   _quat,
   _euler,

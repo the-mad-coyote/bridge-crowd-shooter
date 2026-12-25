@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.1.11 · Vite + vanilla ES modules + three.js
+**Version:** v1.2.0 · Vite + vanilla ES modules + three.js
 
 Cross the bridge, grow your squad with "+1" pads and gates, mow down the
 stationary enemy horde and defeat the stage boss. Your squad marches as
@@ -11,9 +11,13 @@ renders as animated 3D alien models all the way to the horizon (no LOD
 pop-in) via a two-tier LOD system — animated skinned clones near the
 squad, instanced alien batches far away — holding 120 FPS. The red
 instanced primitives are strictly a fallback if the model fails to load. Elite
-**Super Soldiers** — 3x shield brutes with a floating HP bar — appear on a
+**Super Soldiers** — 3x shield brutes wielding a 3x sword and a floating HP
+bar — appear on a
 deterministic cadence: one every 3rd wave past the first quarter of the
-bridge (never in the first quarter, at most one per wave). Clear a stage to carry your squad into a longer, harder
+bridge (never in the first quarter, at most one per wave). When the squad
+closes within melee range the Super Soldier swings its 3x sword in an animated
+two-strike combo: the first strike cuts down half the squad, the second wipes
+out the rest — game over. Clear a stage to carry your squad into a longer, harder
 bridge.
 
 ## Run

@@ -3,7 +3,7 @@
 // attached to the prototype below (v1.1.5 split of the enemies.js monolith).
 import * as THREE from 'three';
 import { SETTINGS, bridgeLengthForStage } from '../settings.js';
-import { DEBUG_CAPACITY, alienReady, shieldReady, shieldState } from './enemyModels.js';
+import { DEBUG_CAPACITY, alienReady, shieldReady, shieldState, swordReady, swordState } from './enemyModels.js';
 import { instancingMethods } from './enemyInstancing.js';
 import { alienMethods } from './enemyAliens.js';
 import { eliteMethods } from './enemyElites.js';
@@ -70,6 +70,14 @@ export class EnemyManager {
       if (shieldState.failed) return;
       for (const e of this.enemies) {
         if (e.elite && e._eliteView) this._attachShield(e);
+      }
+    });
+    // v1.2.0: same for the 3x sword — attach it to any elite view already
+    // built before the sword glb resolved.
+    swordReady.then(() => {
+      if (swordState.failed) return;
+      for (const e of this.enemies) {
+        if (e.elite && e._eliteView) this._attachSword(e);
       }
     });
 
