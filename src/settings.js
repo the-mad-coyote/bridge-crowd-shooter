@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.1.0';
+export const GAME_VERSION = '1.1.1';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -167,23 +167,31 @@ export const SETTINGS = {
     // is left empty (Z breathing gap), and each wave's lateral corridor
     // (`styles` cycled per wave) cuts through all of its rows.
     gaps: { everyRows: 4, width: 1.7, styles: ['left', 'center', 'right'] },
-    // Elite Super Soldiers (v1.1.0): each wave occasionally embeds 1–2 of
-    // them inside the regular formation. Same alien model at 3x scale, a
-    // cloned /models/shield-rectangle.glb shield (attached to the 'arm-left'
-    // bone, falling back to a torso-front placement), 3x max HP, a wider hit
+    // Elite Super Soldiers (v1.1.0, re-tuned v1.1.1): each wave occasionally
+    // embeds AT MOST ONE of them inside the regular formation — never a pair,
+    // and never before `firstEliteProgress` of the bridge length (the first
+    // quarter stays elite-free so the player can stock up on +1 tiles and
+    // upgrades). Same alien model at 3x scale, a cloned
+    // /models/shield-rectangle.glb riot shield (chest-height, held out in
+    // front of the 3x torso facing the squad; attached to the 'arm-left'
+    // bone, falling back to a wrap-space placement), 3x max HP, a wider hit
     // radius matching the 3x body, a floating HP bar above the head, and a
-    // clash that absorbs/cancels 3 player soldiers instead of 1.
+    // clash that absorbs/cancels 3 player soldiers instead of 1. Regular
+    // enemies within `clearanceRadius` (XZ) of an elite are dropped at spawn
+    // so nothing clips into the 3x body + shield.
     elite: {
-      chance: 0.3, // probability that a wave embeds elites
-      min: 1, // minimum elites embedded per wave
-      max: 2, // maximum elites embedded per wave
+      chance: 0.25, // base probability a wave embeds its single elite (~1 in 4 waves)
+      chancePerStage: 0.02, // slight frequency increase per stage
+      maxChance: 0.4, // cap for the stage-scaled chance
+      firstEliteProgress: 0.25, // no elites before this fraction of the bridge length
+      clearanceRadius: 2.0, // regular enemies this close (XZ) to an elite are removed
       scale: 3, // body scale vs. regular enemies
       hpFactor: 3, // max HP vs. the stage-scaled regular enemy HP
       hitRadius: 1.5, // bullet hit radius (regular enemies: 0.55)
       hitMaxY: 3.9, // bullet hit height window (regular enemies: 1.3)
       clashSoldiers: 3, // player soldiers cancelled in a clash (regular: 1)
       shieldUrl: '/models/shield-rectangle.glb',
-      shieldHeight: 1.05, // world height of the shield mesh
+      shieldHeight: 3.85, // world height of the shield mesh (~3.7x v1.1.0 — a proper riot shield over the 3x torso)
       labelHeight: 0.7, // world height of the floating HP bar sprite
     },
     // Animated 3D alien model (character-alien.glb, loaded once at startup).

@@ -3,6 +3,22 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.1]
+- **Fix:** Super Soldier shields are now proper riot shields — scaled up ~3.7x
+  (`elite.shieldHeight` 1.05 → 3.85 world units) and repositioned to chest
+  height, held out in front of the 3x torso / left arm facing the player
+  (+Z), instead of the tiny face-height slab.
+- **Fix:** waves that spawn a Super Soldier now clear a personal-space radius
+  (`elite.clearanceRadius` 2.0, XZ) — regular enemies inside it are dropped
+  at spawn so they never clip into the 3x body + shield.
+- **Fix:** at most ONE Super Soldier can spawn per wave (never a pair).
+- **Fix:** no Super Soldiers in the first quarter of the bridge
+  (`elite.firstEliteProgress` 0.25) — the player gets time to collect "+1"
+  tiles and upgrades before facing one.
+- **Change:** lower spawn frequency — base chance 0.25 (~1 in 4 waves),
+  scaling slightly per stage (`chancePerStage` 0.02, capped at `maxChance`
+  0.4), replacing the old flat 0.3 chance with 1–2 elites per wave.
+
 ## [1.1.0]
 - **Feature:** elite "Super Soldier (Shield Brute)" enemies — each wave has a
   30% chance to embed 1–2 elites at random formation slots: 3x body scale,

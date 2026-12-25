@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { SETTINGS } from './settings.js';
+import { SETTINGS, bridgeLengthForStage } from './settings.js';
 import { makeBarrelTexture, makeTextSprite } from './utils.js';
 
 // --- Shared barrel / pickup resources -----------------------------------------
@@ -407,6 +407,12 @@ export class EnemyManager {
    * bridge width. The pad lane (x > carpet.xMax), center-divider strips,
    * gates and barrels stay clear, and each wave keeps its tactical gaps
    * (Z breathing row every `gapEvery` rows + lateral corridor `gapStyle`).
+   *
+   * Elite Super Soldiers (v1.1.1 pacing): at most ONE elite per wave (never
+   * a pair), only after `elite.firstEliteProgress` of the bridge length has
+   * been crossed, with a stage-scaled chance (~1 in 4 waves at stage 1).
+   * Regular enemies within `elite.clearanceRadius` (XZ) of the elite are
+   * dropped so nothing clips into the 3x body + riot shield.
    */
   _spawnAllEnemies() {
     const cfg = SETTINGS.enemies;
@@ -416,10 +422,17 @@ export class EnemyManager {
     const hp = cfg.hp + (this.layout.stage - 1) * SETTINGS.stage.enemyHpPerStage;
     const eliteCfg = cfg.elite;
     const eliteHp = Math.round(hp * eliteCfg.hpFactor);
+    const bridgeLen = bridgeLengthForStage(this.layout.stage);
+    // Slightly higher elite frequency on higher stages, capped.
+    const eliteChance = Math.min(
+      eliteCfg.maxChance,
+      eliteCfg.chance + (this.layout.stage - 1) * eliteCfg.chancePerStage
+    );
+    const clearanceSq = eliteCfg.clearanceRadius * eliteCfg.clearanceRadius;
 
     for (const wave of this.waves) {
       const baseZ = wave.triggerZ - cfg.waveLead;
-      const waveEnemies = []; // this wave's formation slots (elite embedding)
+      const waveEnemies = []; // this wave's formation slots (committed below)
       for (let r = 0; r < wave.rows; r++) {
         if (wave.gapEvery > 0 && r % wave.gapEvery === wave.gapEvery - 1) continue;
         const z = baseZ - r * f.rowSpacing;
@@ -428,29 +441,43 @@ export class EnemyManager {
           if (inDivider && Math.abs(x) < dividerKeepOut) continue;
           if (this._inLateralGap(x, wave.gapStyle)) continue;
           if (this._nearObstacle(x, z)) continue;
-          const e = {
+          waveEnemies.push({
             x,
             z,
             rotY: 0, // faces +Z (toward the incoming squad) until it enters active range
             hpLeft: hp,
             alive: true,
-            index: this.enemies.length, // fixed slot in the instanced meshes
-          };
-          this.enemies.push(e);
-          waveEnemies.push(e);
+            index: -1, // assigned when the wave is committed to this.enemies
+          });
         }
       }
-      // Occasionally embed 1–2 elite Super Soldiers inside the formation:
-      // random formation slots are converted to 3x elites with 3x HP.
-      if (waveEnemies.length > 0 && Math.random() < eliteCfg.chance) {
-        const count =
-          eliteCfg.min + Math.floor(Math.random() * (eliteCfg.max - eliteCfg.min + 1));
-        for (let k = 0; k < count && waveEnemies.length > 0; k++) {
-          const e = waveEnemies.splice(Math.floor(Math.random() * waveEnemies.length), 1)[0];
-          e.elite = true;
-          e.hpLeft = eliteHp;
-          e.hpMax = eliteHp;
-        }
+      // Embed at most ONE elite Super Soldier per wave (never a pair), and
+      // only past the first quarter of the bridge so the player has time to
+      // collect +1 tiles and upgrades before facing one.
+      const progress = Math.abs(baseZ) / bridgeLen;
+      let elite = null;
+      if (
+        waveEnemies.length > 0 &&
+        progress >= eliteCfg.firstEliteProgress &&
+        Math.random() < eliteChance
+      ) {
+        elite = waveEnemies.splice(Math.floor(Math.random() * waveEnemies.length), 1)[0];
+        elite.elite = true;
+        elite.hpLeft = eliteHp;
+        elite.hpMax = eliteHp;
+      }
+      // Clear personal space: drop regular enemies inside the elite's
+      // clearance radius so they never clip into the 3x body + shield.
+      const kept = elite
+        ? waveEnemies.filter((e) => {
+            const dx = e.x - elite.x;
+            const dz = e.z - elite.z;
+            return dx * dx + dz * dz >= clearanceSq;
+          })
+        : waveEnemies;
+      for (const e of kept) {
+        e.index = this.enemies.length; // fixed slot in the instanced meshes
+        this.enemies.push(e);
       }
     }
   }
@@ -744,9 +771,11 @@ export class EnemyManager {
     const shield = shieldState.template.clone(true); // shares geometry/material
     const box = new THREE.Box3().setFromObject(shieldState.template);
     const s = eliteCfg.shieldHeight / Math.max(box.max.y - box.min.y, 1e-4);
-    // Wrap-space placement: in front of the torso, facing the squad (+Z).
+    // Wrap-space placement (v1.1.1): a chest-height riot shield held out in
+    // front of the 3x torso, facing the squad (+Z) — centered on the torso
+    // (0.5x body height) instead of the old face-height slab at 0.38x.
     const desired = new THREE.Matrix4().compose(
-      new THREE.Vector3(0, SETTINGS.enemies.model.height * eliteCfg.scale * 0.38, 0.95),
+      new THREE.Vector3(0, SETTINGS.enemies.model.height * eliteCfg.scale * 0.5, 1.0),
       new THREE.Quaternion(),
       new THREE.Vector3(s, s, s)
     );
