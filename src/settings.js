@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '0.7.2';
+export const GAME_VERSION = '0.8.0';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -129,6 +129,10 @@ export const SETTINGS = {
     bodyColor: 0xd94040,
     headColor: 0xf2c9a0,
     speed: 0, // stationary carpet — enemies hold their ground
+    // Active simulation range: only enemies within this |Δz| of the squad
+    // rotate/clash and are considered by bullet hit tests (the whole carpet
+    // is still rendered up front via instancing).
+    activeRange: 140,
     hp: 5, // tuned for sustained fire through dense blocks (2 was too fragile)
     bulletDamage: 1,
     clashRadius: 0.75,

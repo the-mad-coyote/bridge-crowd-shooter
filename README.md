@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v0.7.2 · Vite + vanilla ES modules + three.js
+**Version:** v0.8.0 · Vite + vanilla ES modules + three.js
 
 Cross the bridge, grow your squad with "+1" pads and gates, mow down the
 stationary enemy horde and defeat the stage boss. Clear a stage to carry your
@@ -22,6 +22,7 @@ npm run preview # preview the production build
 | Drag (pointer) | Steer the squad left/right |
 | `A` / `D` or `←` / `→` | Steer the squad left/right |
 | `P` | Pause / resume (while playing) |
+| `F` | Toggle the FPS counter (top-left overlay) |
 | Overlay button | Start · Next Stage · Restart Run |
 
 Shooting is fully automatic — soldiers fire forward on a round-robin cadence.

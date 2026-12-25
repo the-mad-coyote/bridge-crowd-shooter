@@ -3,6 +3,18 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [0.8.0]
+- **Change:** the entire stage enemy carpet now spawns and renders up front —
+  red hordes stretch from the squad all the way into the horizon fog from the
+  first frame (no more delayed, proximity-triggered wave activation).
+- **Perf:** enemies render via two shared `THREE.InstancedMesh`es (body +
+  head, two draw calls for thousands of soldiers) with computed bounding
+  spheres for frustum culling; rotation/clash simulation and bullet hit tests
+  are restricted to `enemies.activeRange` (140) around the squad, keeping the
+  frame rate at 60 FPS over the full-bridge horde.
+- **Feature:** `F` toggles a smoothed FPS counter overlay (top-left corner,
+  computed from the frame delta, refreshed ~4×/s).
+
 ## [0.7.2]
 - **Style:** "+1" conveyor pads now stand upright — thin glowing blue
   vertical plates on the bridge deck instead of flat floor tiles. Each

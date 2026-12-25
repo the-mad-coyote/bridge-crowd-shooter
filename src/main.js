@@ -68,6 +68,7 @@ const bossFillEl = document.getElementById('boss-hp-fill');
 const stageEl = document.getElementById('stage-count');
 const overlayBtn2El = document.getElementById('overlay-btn-2');
 const versionLabelEl = document.getElementById('version-label');
+const fpsEl = document.getElementById('fps-counter');
 
 // Subtle version tag in the HUD corner + start screen sub-line
 versionLabelEl.textContent = `v${GAME_VERSION}`;
@@ -211,6 +212,10 @@ window.addEventListener('keydown', (e) => {
     // Pause toggle: freezes movement, shooting, enemies and timers in place
     paused = !paused;
     pauseOverlayEl.classList.toggle('hidden', !paused);
+  } else if (e.code === 'KeyF') {
+    // FPS counter toggle (top-left overlay, smoothed frame-rate readout)
+    fpsVisible = !fpsVisible;
+    fpsEl.classList.toggle('hidden', !fpsVisible);
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -234,11 +239,27 @@ window.addEventListener('resize', () => {
 const clock = new THREE.Clock();
 let elapsed = 0;
 
+// FPS counter state (F toggles visibility): exponential smoothing over the
+// raw frame delta, with the text refreshed ~4x per second to stay readable.
+let fpsVisible = false;
+let fpsSmooth = 60;
+let fpsTextTimer = 0;
+
 function frame() {
   requestAnimationFrame(frame);
 
-  const dt = Math.min(clock.getDelta(), 0.05); // clamp to avoid tab-switch jumps
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05); // clamp to avoid tab-switch jumps
   if (!paused) elapsed += dt; // frozen while paused (stops water/timer animation too)
+
+  if (fpsVisible) {
+    fpsSmooth += (1 / Math.max(rawDt, 1e-4) - fpsSmooth) * 0.1;
+    fpsTextTimer -= rawDt;
+    if (fpsTextTimer <= 0) {
+      fpsTextTimer = 0.25;
+      fpsEl.textContent = `FPS: ${Math.round(fpsSmooth)}`;
+    }
+  }
 
   // Water keeps following the squad even on the start screen
   bridge.update(elapsed, crowd.center.z);

@@ -213,22 +213,29 @@ const ENEMY_SPIKE_GEO = new THREE.ConeGeometry(0.12, 0.45, 8);
 const ENEMY_BODY_MAT = new THREE.MeshStandardMaterial({ color: SETTINGS.enemies.bodyColor, roughness: 0.6 });
 const ENEMY_HEAD_MAT = new THREE.MeshStandardMaterial({ color: SETTINGS.enemies.headColor, roughness: 0.8 });
 
-function buildEnemy() {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(ENEMY_BODY_GEO, ENEMY_BODY_MAT);
-  body.position.y = 0.55;
-  g.add(body);
-  const head = new THREE.Mesh(ENEMY_HEAD_GEO, ENEMY_HEAD_MAT);
-  head.position.y = 1.08;
-  g.add(head);
-  return g;
-}
+// Local Y offsets of the body / head capsules within one enemy soldier
+const ENEMY_BODY_Y = 0.55;
+const ENEMY_HEAD_Y = 1.08;
+
+// Scratch objects for instanced matrix writes — zero per-frame allocation
+const _mat4 = new THREE.Matrix4();
+const _quat = new THREE.Quaternion();
+const _euler = new THREE.Euler();
+const _vPos = new THREE.Vector3();
+const _vUnit = new THREE.Vector3(1, 1, 1);
+const _vZero = new THREE.Vector3(0, 0, 0);
+const _enemyPos = new THREE.Vector3(); // passed to effects.burst (copied)
 
 /**
- * Enemy horde + boss manager. Red waves spawn ahead of the squad and march
- * toward it; bullets damage them and contact resolves a 1-to-1 clash. The
- * giant boss waits near the end of the bridge and takes sustained damage
- * once the squad reaches it.
+ * Enemy horde + boss manager. The ENTIRE stage carpet is spawned and rendered
+ * up front — the red hordes stretch from the squad all the way into the
+ * horizon fog, visible from the first frame like the gates and barrels.
+ *
+ * Rendering uses two shared InstancedMeshes (body + head) so thousands of
+ * enemies cost two draw calls. Simulation (rotation-to-face, 1-to-1 clash)
+ * and bullet hit tests are restricted to enemies within
+ * `SETTINGS.enemies.activeRange` of the squad, keeping the CPU cheap over a
+ * long carpet run.
  */
 export class EnemyManager {
   constructor(scene, effects, crowd, layout) {
@@ -239,6 +246,10 @@ export class EnemyManager {
     scene.add(this.group);
 
     this.enemies = [];
+    this.bodyInst = null;
+    this.headInst = null;
+    this._matrixDirty = false;
+    this._squadZ = crowd.center.z; // last known squad z (hit-test active range)
     this.boss = null;
     this.onVictory = null; // set by main.js
     this.onEnemyKilled = null; // set by main.js (scoring; bullet kills only)
@@ -246,10 +257,102 @@ export class EnemyManager {
 
     this._buildBoss();
     this._resetWaves();
+    this._spawnAllEnemies();
+    this._createInstancedMeshes();
   }
 
   _resetWaves() {
-    this.waves = this.layout.waves.map((w) => ({ ...w, spawned: false }));
+    this.waves = this.layout.waves.map((w) => ({ ...w }));
+  }
+
+  /**
+   * Spawn every carpet block on the bridge up front (no delayed wave
+   * activation): dense stationary grids at each wave's z spanning the usable
+   * bridge width. The pad lane (x > carpet.xMax), center-divider strips,
+   * gates and barrels stay clear, and each wave keeps its tactical gaps
+   * (Z breathing row every `gapEvery` rows + lateral corridor `gapStyle`).
+   */
+  _spawnAllEnemies() {
+    const cfg = SETTINGS.enemies;
+    const carpet = cfg.carpet;
+    const f = cfg.formation;
+    const dividerKeepOut = SETTINGS.bridge.dividerHalfWidth + 0.35;
+    const hp = cfg.hp + (this.layout.stage - 1) * SETTINGS.stage.enemyHpPerStage;
+
+    for (const wave of this.waves) {
+      const baseZ = wave.triggerZ - cfg.waveLead;
+      for (let r = 0; r < wave.rows; r++) {
+        if (wave.gapEvery > 0 && r % wave.gapEvery === wave.gapEvery - 1) continue;
+        const z = baseZ - r * f.rowSpacing;
+        const inDivider = this._inDividerSection(z);
+        for (let x = carpet.xMin; x <= carpet.xMax + 0.001; x += f.colSpacing) {
+          if (inDivider && Math.abs(x) < dividerKeepOut) continue;
+          if (this._inLateralGap(x, wave.gapStyle)) continue;
+          if (this._nearObstacle(x, z)) continue;
+          this.enemies.push({
+            x,
+            z,
+            rotY: 0, // faces +Z (toward the incoming squad) until it enters active range
+            hpLeft: hp,
+            alive: true,
+            index: this.enemies.length, // fixed slot in the instanced meshes
+          });
+        }
+      }
+    }
+  }
+
+  /** Create the two instanced meshes (body + head) and write all matrices. */
+  _createInstancedMeshes() {
+    const count = this.enemies.length;
+    this.bodyInst = new THREE.InstancedMesh(ENEMY_BODY_GEO, ENEMY_BODY_MAT, count);
+    this.headInst = new THREE.InstancedMesh(ENEMY_HEAD_GEO, ENEMY_HEAD_MAT, count);
+    this.bodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.headInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (const e of this.enemies) this._writeEnemyMatrix(e);
+    // Whole-horde bounding spheres keep frustum culling correct for the
+    // instanced meshes (geometry bounding spheres would sit at the origin).
+    this.bodyInst.computeBoundingSphere();
+    this.headInst.computeBoundingSphere();
+    this.group.add(this.bodyInst);
+    this.group.add(this.headInst);
+    this._matrixDirty = false;
+  }
+
+  /** Remove both instanced meshes and the enemy list (geometry/material are shared). */
+  _clearEnemies() {
+    for (const inst of [this.bodyInst, this.headInst]) {
+      if (!inst) continue;
+      this.group.remove(inst);
+      inst.dispose(); // frees the instance buffers only
+    }
+    this.bodyInst = null;
+    this.headInst = null;
+    this.enemies = [];
+  }
+
+  /** Write one enemy's body + head instance matrices (position + facing). */
+  _writeEnemyMatrix(e) {
+    _euler.set(0, e.rotY, 0);
+    _quat.setFromEuler(_euler);
+    _mat4.compose(_vPos.set(e.x, ENEMY_BODY_Y, e.z), _quat, _vUnit);
+    this.bodyInst.setMatrixAt(e.index, _mat4);
+    _mat4.compose(_vPos.set(e.x, ENEMY_HEAD_Y, e.z), _quat, _vUnit);
+    this.headInst.setMatrixAt(e.index, _mat4);
+    this._matrixDirty = true;
+  }
+
+  /** Hide an enemy instantly by writing its instance matrices at scale 0. */
+  _hideEnemy(e) {
+    _mat4.compose(_vPos.set(e.x, 0, e.z), _quat.identity(), _vZero);
+    this.bodyInst.setMatrixAt(e.index, _mat4);
+    this.headInst.setMatrixAt(e.index, _mat4);
+    this._matrixDirty = true;
+  }
+
+  _removeEnemy(e) {
+    e.alive = false;
+    this._hideEnemy(e);
   }
 
   /**
@@ -372,19 +475,6 @@ export class EnemyManager {
     };
   }
 
-  _spawnEnemy(x, z) {
-    const mesh = buildEnemy();
-    mesh.position.set(x, 0, z);
-    this.group.add(mesh);
-    const hp = SETTINGS.enemies.hp + (this.layout.stage - 1) * SETTINGS.stage.enemyHpPerStage;
-    this.enemies.push({ mesh, hpLeft: hp, alive: true });
-  }
-
-  _removeEnemy(e) {
-    e.alive = false;
-    this.group.remove(e.mesh);
-  }
-
   /** True when a z coordinate falls inside one of the bridge divider sections. */
   _inDividerSection(z) {
     for (const sec of SETTINGS.bridge.dividerSections) {
@@ -421,16 +511,19 @@ export class EnemyManager {
   hitTest(pos) {
     const cfg = SETTINGS.enemies;
     const r = 0.55;
+    // Active-range culling: bullets only ever travel ~maxRange ahead of the
+    // squad, so enemies farther than activeRange away can never be hit.
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      const dx = pos.x - e.mesh.position.x;
-      const dz = pos.z - e.mesh.position.z;
+      if (Math.abs(e.z - this._squadZ) >= cfg.activeRange) continue;
+      const dx = pos.x - e.x;
+      const dz = pos.z - e.z;
       if (dx * dx + dz * dz > r * r) continue;
       if (pos.y < 0 || pos.y > 1.3) continue;
       e.hpLeft -= cfg.bulletDamage;
       this.effects.hitFlash(pos);
       if (e.hpLeft <= 0) {
-        this.effects.burst(e.mesh.position, 0xff6655, 8, 0.6);
+        this.effects.burst(_enemyPos.set(e.x, 0.8, e.z), 0xff6655, 8, 0.6);
         this._removeEnemy(e);
         if (this.onEnemyKilled) this.onEnemyKilled();
       }
@@ -458,62 +551,45 @@ export class EnemyManager {
 
   update(dt, crowdCenter) {
     const cfg = SETTINGS.enemies;
+    this._squadZ = crowdCenter.z;
 
-    // Carpet spawning: trigger when the squad marches past the wave's z.
-    // Enemies deploy as dense stationary blocks at a fixed z spanning the
-    // usable bridge width, all sharing the module-level geometry/materials.
-    // The pad lane (x > carpet.xMax), center-divider strips, gates and
-    // barrels stay clear. Tactical gaps (from level.js wave data): every
-    // `gapEvery`-th row is left empty (Z breathing gap) and the wave's
-    // lateral corridor (`gapStyle`) cuts through all of its rows.
-    const carpet = cfg.carpet;
-    const dividerKeepOut = SETTINGS.bridge.dividerHalfWidth + 0.35;
-    for (const wave of this.waves) {
-      if (wave.spawned || crowdCenter.z > wave.triggerZ) continue;
-      wave.spawned = true;
-      const f = cfg.formation;
-      const baseZ = wave.triggerZ - cfg.waveLead;
-      for (let r = 0; r < wave.rows; r++) {
-        if (wave.gapEvery > 0 && r % wave.gapEvery === wave.gapEvery - 1) continue;
-        const z = baseZ - r * f.rowSpacing;
-        const inDivider = this._inDividerSection(z);
-        for (let x = carpet.xMin; x <= carpet.xMax + 0.001; x += f.colSpacing) {
-          if (inDivider && Math.abs(x) < dividerKeepOut) continue;
-          if (this._inLateralGap(x, wave.gapStyle)) continue;
-          if (this._nearObstacle(x, z)) continue;
-          this._spawnEnemy(x, z);
-        }
-      }
-    }
-
-    // Cull dead entries and enemies far behind the squad so hit tests stay
-    // cheap over a long carpet run
+    // Cull dead entries and enemies far behind the squad so the enemy list
+    // (and hit tests) stay cheap over a long carpet run.
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (!e.alive) {
         this.enemies.splice(i, 1);
-      } else if (e.mesh.position.z > crowdCenter.z + 25) {
-        this._removeEnemy(e);
+      } else if (e.z > crowdCenter.z + 25) {
+        this._hideEnemy(e);
+        e.alive = false;
         this.enemies.splice(i, 1);
       }
     }
 
-    // Stationary (speed 0): enemies hold their ground but still turn to face
-    // the squad; contact resolves a 1-to-1 clash
+    // Active-range simulation: the whole carpet is rendered, but only enemies
+    // within activeRange of the squad rotate to face it and can clash.
+    // Enemies are stationary (speed 0) and hold their ground.
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      const dx = crowdCenter.x - e.mesh.position.x;
-      const dz = crowdCenter.z - e.mesh.position.z;
+      if (Math.abs(e.z - crowdCenter.z) >= cfg.activeRange) continue;
+      const dx = crowdCenter.x - e.x;
+      const dz = crowdCenter.z - e.z;
       const d = Math.hypot(dx, dz) || 0.0001;
-      e.mesh.position.x += (dx / d) * cfg.speed * dt;
-      e.mesh.position.z += (dz / d) * cfg.speed * dt;
-      e.mesh.rotation.y = Math.atan2(dx, dz);
+      e.rotY = Math.atan2(dx, dz);
+      this._writeEnemyMatrix(e);
 
       if (d < cfg.clashRadius) {
-        this.effects.burst(e.mesh.position, 0xff6655, 6, 0.55);
+        this.effects.burst(_enemyPos.set(e.x, 0.8, e.z), 0xff6655, 6, 0.55);
         this._removeEnemy(e);
         this.crowd.loseSoldier();
       }
+    }
+
+    // Upload instance matrix changes (kills, clashes, facing updates)
+    if (this._matrixDirty) {
+      this.bodyInst.instanceMatrix.needsUpdate = true;
+      this.headInst.instanceMatrix.needsUpdate = true;
+      this._matrixDirty = false;
     }
 
     this._updateBoss(dt, crowdCenter);
@@ -585,11 +661,12 @@ export class EnemyManager {
     for (const m of mats) m.dispose();
   }
 
-  /** Wipe the run clean: remove enemies, respawn waves and the boss. */
+  /** Wipe the run clean: respawn the full carpet and the boss. */
   reset() {
-    for (const e of this.enemies) this.group.remove(e.mesh);
-    this.enemies = [];
+    this._clearEnemies();
     this._resetWaves();
+    this._spawnAllEnemies();
+    this._createInstancedMeshes();
     this._bossFlashTimer = 0;
 
     if (!this.boss.alive) {
@@ -604,9 +681,10 @@ export class EnemyManager {
   /** Swap in a new stage layout: fresh waves, new boss variant, full reset. */
   rebuild(layout) {
     this.layout = layout;
-    for (const e of this.enemies) this.group.remove(e.mesh);
-    this.enemies = [];
+    this._clearEnemies();
     this._resetWaves();
+    this._spawnAllEnemies();
+    this._createInstancedMeshes();
     this._bossFlashTimer = 0;
     if (this.boss.alive) this._disposeBoss();
     this._buildBoss();
