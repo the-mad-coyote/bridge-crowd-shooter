@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SETTINGS, GAME_VERSION, bridgeConfigForStage } from './settings.js';
+import { ThemeManager } from './theme.js';
 import { Bridge } from './bridge.js';
 import { Crowd } from './crowd.js';
 import { ProjectileSystem } from './projectiles.js';
@@ -16,6 +17,8 @@ const app = document.getElementById('app');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -35,7 +38,22 @@ scene.add(hemi);
 
 const sun = new THREE.DirectionalLight(0xffffff, 1.4);
 sun.position.set(20, 35, 15);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -25;
+sun.shadow.camera.right = 25;
+sun.shadow.camera.top = 25;
+sun.shadow.camera.bottom = -25;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 100;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
 scene.add(sun);
+scene.add(sun.target);
+
+// Warm fill light — only lit at night (campfire-ish glow over the squad)
+const fill = new THREE.PointLight(0xffa85c, 0, 40, 2);
+scene.add(fill);
 
 // --- Game objects ----------------------------------------------------------------
 let currentStage = 1; // stage the player is on; scales bridge length + difficulty
@@ -70,6 +88,36 @@ const overlayBtn2El = document.getElementById('overlay-btn-2');
 const versionLabelEl = document.getElementById('version-label');
 const fpsEl = document.getElementById('fps-counter');
 const debugEl = document.getElementById('debug-indicator');
+
+// --- Theme (day / night / system) --------------------------------------------------
+// ThemeManager resolves the mode (persisted in localStorage; 'system' follows
+// prefers-color-scheme) and pushes the preset to lights, sky and fog. The
+// callback also syncs the .active state of the three switcher buttons.
+const themeButtons = {
+  day: document.getElementById('theme-day'),
+  night: document.getElementById('theme-night'),
+  system: document.getElementById('theme-system'),
+};
+
+const theme = new ThemeManager((resolved, preset, mode) => {
+  hemi.color.set(preset.hemi.sky);
+  hemi.groundColor.set(preset.hemi.ground);
+  hemi.intensity = preset.hemi.intensity;
+  sun.color.set(preset.sun.color);
+  sun.intensity = preset.sun.intensity;
+  fill.color.set(preset.fill.color);
+  fill.intensity = preset.fill.intensity;
+  fill.distance = preset.fill.distance;
+  bridge.applyTheme(preset);
+  enemies.setNight(mode === 'night'); // v1.3.0: glowing red alien eyes at night
+  for (const [m, btn] of Object.entries(themeButtons)) {
+    btn.classList.toggle('active', m === mode);
+  }
+});
+
+for (const [mode, btn] of Object.entries(themeButtons)) {
+  btn.addEventListener('click', () => theme.setMode(mode));
+}
 
 // Subtle version tag in the HUD corner + start screen sub-line
 versionLabelEl.textContent = `v${GAME_VERSION}`;
@@ -114,6 +162,7 @@ enemies.onVictory = () => {
 function rebuildWorld(stage) {
   bridge.dispose();
   bridge = new Bridge(scene, bridgeConfigForStage(stage));
+  theme.apply(); // fresh bridge builds the day sky — re-push the active theme
   gates.rebuild(layout);
   enemies.rebuild(layout);
   barrels.rebuild(layout);
@@ -274,6 +323,13 @@ function frame() {
 
   // Water keeps following the squad even on the start screen
   bridge.update(elapsed, crowd.center.z);
+
+  // Sun + night fill follow the squad. The light position is snapped to a
+  // 0.5-unit grid so sub-texel movement never makes shadows shimmer.
+  const snapZ = Math.round(crowd.center.z * 2) / 2;
+  sun.position.set(20, 35, snapZ + 15);
+  sun.target.position.set(0, 0, snapZ);
+  fill.position.set(crowd.center.x, 3.5, snapZ);
 
   if (state === 'playing' && !paused) {
     crowd.update(dt);

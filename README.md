@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.2.0 · Vite + vanilla ES modules + three.js
+**Version:** v1.3.0 · Vite + vanilla ES modules + three.js
 
 Cross the bridge, grow your squad with "+1" pads and gates, mow down the
 stationary enemy horde and defeat the stage boss. Your squad marches as
@@ -18,7 +18,8 @@ bridge (never in the first quarter, at most one per wave). When the squad
 closes within melee range the Super Soldier swings its 3x sword in an animated
 two-strike combo: the first strike cuts down half the squad, the second wipes
 out the rest — game over. Clear a stage to carry your squad into a longer, harder
-bridge.
+bridge. Toggle **day/night** in the top HUD — at night the alien horde's eyes
+glow red.
 
 ## Run
 
@@ -39,6 +40,7 @@ npm run preview # preview the production build
 | `F` | Toggle the FPS counter (top-left overlay) |
 | `G` | Toggle developer debug mode (top-HUD indicator) |
 | `0` (debug mode) | Spawn a Super Soldier in front of the squad |
+| Theme buttons (top HUD) | Day / Night / System lighting |
 | Overlay button | Start · Next Stage · Restart Run |
 
 Shooting is fully automatic — soldiers fire forward on a round-robin cadence.

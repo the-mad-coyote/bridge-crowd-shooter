@@ -56,6 +56,8 @@ export class EnemyManager {
     this.group.add(this.modelGroup);
     this.alienBodyInst = null;
     this.alienHeadInst = null;
+    this.alienEyeInst = null; // v1.3.0: far-tier glowing eye batch
+    this._eyesNight = false; // v1.3.0: night-mode eye visibility (setNight)
     this.pool = []; // near-tier slots: { wrap, body, mixer, enemy }
     this._assignBuf = []; // scratch list for near-tier assignment (no per-frame alloc)
     alienReady.then(() => {
@@ -85,6 +87,22 @@ export class EnemyManager {
     this._resetWaves();
     this._spawnAllEnemies();
     this._createInstancedMeshes();
+  }
+
+  /**
+   * v1.3.0: toggle the glowing red alien eyes (night mode only): far-tier
+   * batch + every 'alien-eyes' overlay (pool, elites, boss). _eyesNight is
+   * stored so views built later start with the right visibility.
+   */
+  setNight(isNight) {
+    this._eyesNight = !!isNight;
+    if (this.alienEyeInst) this.alienEyeInst.visible = this._eyesNight;
+    this.modelGroup.traverse((obj) => {
+      if (obj.name === 'alien-eyes') obj.visible = this._eyesNight;
+    });
+    if (this.boss && this.boss.mesh) this.boss.mesh.traverse((obj) => {
+      if (obj.name === 'alien-eyes') obj.visible = this._eyesNight;
+    });
   }
 
   _resetWaves() {

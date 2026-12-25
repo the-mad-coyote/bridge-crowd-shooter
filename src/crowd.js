@@ -16,14 +16,17 @@ function buildSoldier() {
   const g = new THREE.Group();
 
   const body = new THREE.Mesh(BODY_GEO, BODY_MAT);
+  body.castShadow = true;
   body.position.y = 0.55;
   g.add(body);
 
   const head = new THREE.Mesh(HEAD_GEO, HEAD_MAT);
+  head.castShadow = true;
   head.position.y = 1.08;
   g.add(head);
 
   const gun = new THREE.Mesh(GUN_GEO, GUN_MAT);
+  gun.castShadow = true;
   gun.position.set(0.18, 0.78, -0.28);
   g.add(gun);
 
@@ -118,6 +121,15 @@ function buildModelSoldier() {
   weapon.rotation.y = WEAPON_YAW;
   const armRight = body.getObjectByName('arm-right');
   (armRight || body).add(weapon);
+
+  // Shadows: the glb clone + rifle cast onto the deck (per-mesh flags; the
+  // shared template materials/geometries are never touched).
+  body.traverse((o) => {
+    if (o.isMesh) o.castShadow = true;
+  });
+  weapon.traverse((o) => {
+    if (o.isMesh) o.castShadow = true;
+  });
 
   // Muzzle marker just past the barrel tip — bullets spawn from the rifle.
   const muzzle = new THREE.Object3D();

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SETTINGS } from '../settings.js';
 import { alienState, shieldState, swordState, swordReady } from './enemyModels.js';
+import { attachAlienEyes } from './enemyEyes.js';
 import { makeHpLabel } from './barrels.js';
 
 // v1.1.11 shield placement, in wrap/root space (wrap origin = the elite's
@@ -81,7 +82,12 @@ export const eliteMethods = {
     const body = skeletonClone(alienState.template); // skeleton-safe deep clone
     body.scale.setScalar(alienState.scale * eliteCfg.scale);
     body.position.y = alienState.baseY * eliteCfg.scale;
+    body.traverse((o) => {
+      if (o.isMesh) o.castShadow = true;
+    });
     wrap.add(body);
+    // v1.3.0: bone-bound glowing red eyes (night-only; setNight toggles).
+    attachAlienEyes(body, alienState.eyeGeo, alienState.eyeMat, this._eyesNight);
     this.modelGroup.add(wrap);
     // v1.1.10: cache the arm bones — posed by `_poseEliteArms` (no mixer
     // overrides them anymore).
@@ -129,6 +135,9 @@ export const eliteMethods = {
     sword.scale.setScalar(eliteCfg.swordScale / bodyScale);
     const armRight = view.armRight;
     (armRight || view.wrap).add(sword);
+    sword.traverse((o) => {
+      if (o.isMesh) o.castShadow = true;
+    });
     view.sword = sword;
   },
 
@@ -158,6 +167,9 @@ export const eliteMethods = {
     shield.position.set(0, SHIELD_Y, SHIELD_Z);
     shield.rotation.set(0, 0, 0); // face +Z toward the player
     shield.scale.setScalar(worldScale);
+    shield.traverse((o) => {
+      if (o.isMesh) o.castShadow = true;
+    });
     view.wrap.add(shield);
     view.shield = shield;
   },

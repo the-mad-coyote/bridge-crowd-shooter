@@ -78,7 +78,7 @@ export const instancingMethods = {
       if (slot.mixer) slot.mixer.stopAllAction();
       this._resetAlienPose(slot.body);
     }
-    for (const inst of [this.bodyInst, this.headInst, this.alienBodyInst, this.alienHeadInst]) {
+    for (const inst of [this.bodyInst, this.headInst, this.alienBodyInst, this.alienHeadInst, this.alienEyeInst]) {
       if (!inst) continue;
       this.group.remove(inst);
       inst.dispose(); // frees the instance buffers only
@@ -87,6 +87,7 @@ export const instancingMethods = {
     this.headInst = null;
     this.alienBodyInst = null;
     this.alienHeadInst = null;
+    this.alienEyeInst = null;
     this.enemies = [];
     this._debugElites = []; // debug elites belonged to the cleared carpet
   },
@@ -115,6 +116,7 @@ export const instancingMethods = {
     if (this.alienBodyInst) {
       this.alienBodyInst.setMatrixAt(e.index, _mat4);
       this.alienHeadInst.setMatrixAt(e.index, _mat4);
+      if (this.alienEyeInst) this.alienEyeInst.setMatrixAt(e.index, _mat4);
     }
     this._matrixDirty = true;
   },

@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.2.0';
+export const GAME_VERSION = '1.3.0';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -198,7 +198,7 @@ export const SETTINGS = {
       clearanceRadius: 2.0, // regular enemies this close (XZ) to an elite are removed
       scale: 3, // body scale vs. regular enemies
       hpFactor: 7, // max HP vs. the stage-scaled regular enemy HP — v1.1.4: retuned 9 → 7 (35 HP at stage 1) to offset the frontal shield armor
-      damageMultiplier: 0.3, // v1.1.4: frontal shield hits deal 30% damage (~70% mitigation); flank/rear hits bypass the shield
+      damageMultiplier: 0.1, // v1.1.4: frontal shield hits deal 30% damage (~70% mitigation); flank/rear hits bypass the shield
       hitRadius: 1.5, // bullet hit radius (regular enemies: 0.55)
       hitMaxY: 3.9, // bullet hit height window (regular enemies: 1.3)
       clashSoldiers: 3, // player soldiers cancelled in a clash (regular: 1)

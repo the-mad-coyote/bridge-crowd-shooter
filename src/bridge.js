@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SETTINGS } from './settings.js';
+import { THEME_PRESETS } from './theme.js';
 import { makePlankTexture, makeSkyTexture } from './utils.js';
 
 /**
@@ -21,9 +22,23 @@ export class Bridge {
   }
 
   _buildSky() {
-    const s = SETTINGS.sky;
-    this.scene.background = makeSkyTexture(s.top, s.horizon);
-    this.scene.fog = new THREE.Fog(s.fogColor, s.fogNear, s.fogFar);
+    const p = THEME_PRESETS.day;
+    this.scene.background = makeSkyTexture(p.sky.top, p.sky.horizon);
+    this.scene.fog = new THREE.Fog(p.fog.color, p.fog.near, p.fog.far);
+  }
+
+  /** Swap in a theme preset: regenerate the sky gradient and retune the fog.
+   *  Driven by the ThemeManager (day / night / system switcher in main.js). */
+  applyTheme(preset) {
+    if (this.scene.background && this.scene.background.isTexture) {
+      this.scene.background.dispose();
+    }
+    this.scene.background = makeSkyTexture(preset.sky.top, preset.sky.horizon);
+    if (this.scene.fog) {
+      this.scene.fog.color.set(preset.fog.color);
+      this.scene.fog.near = preset.fog.near;
+      this.scene.fog.far = preset.fog.far;
+    }
   }
 
   _buildDeck() {
@@ -38,6 +53,7 @@ export class Bridge {
     for (let i = 0; i < segCount; i++) {
       const seg = new THREE.Mesh(geo, mat);
       seg.position.set(0, -b.deckThickness / 2, b.startZ - b.segmentLength * (i + 0.5));
+      seg.receiveShadow = true;
       this.group.add(seg);
     }
   }
@@ -62,6 +78,7 @@ export class Bridge {
       }
     }
     posts.instanceMatrix.needsUpdate = true;
+    posts.castShadow = true;
     this.group.add(posts);
 
     // Continuous top + mid rails on both sides
@@ -97,6 +114,7 @@ export class Bridge {
         posts.setMatrixAt(i, m);
       }
       posts.instanceMatrix.needsUpdate = true;
+      posts.castShadow = true;
       this.group.add(posts);
     }
   }

@@ -3,6 +3,21 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.3.0]
+- **Feature:** day/night theme system — `src/theme.js` (`THEME_PRESETS`,
+  `ThemeManager`) with day/night/system modes (persisted in `localStorage`
+  `bcs-theme`, live `prefers-color-scheme` follow), a top-HUD theme switcher,
+  and `Bridge.applyTheme(preset)` swapping the sky gradient + fog.
+- **Feature:** glowing red alien eyes in night mode — `src/enemies/
+  enemyEyes.js` extracts the alien's baked eye-fan triangles into a
+  `MeshBasicMaterial` overlay (0xff1a1a, `toneMapped: false`) bound to the
+  head bone for near-tier pool clones and elites (two sphere meshes for the
+  boss), plus a third far-tier `InstancedMesh` batch sharing the head
+  matrices; `EnemyManager.setNight()` toggles every overlay and is wired to
+  the ThemeManager callback in `main.js`.
+- **Docs:** compressed `ARCHITECTURE.md` to a <4 KB quick reference;
+  `.clinerules` caps `CHANGELOG.md` reads at the top 15 lines.
+
 ## [1.2.0]
 - **Feature:** Super Soldier 3x sword + animated two-strike melee attack. Each
   elite now carries a 3x-scaled sword (`elite.swordScale` 3, `/models/

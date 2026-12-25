@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SETTINGS } from '../settings.js';
 import { DEBUG_CAPACITY, alienState, _mat4, _quat, _euler, _vPos, _vScale, _vZero } from './enemyModels.js';
+import { attachAlienEyes } from './enemyEyes.js';
 
 export const alienMethods = {
 
@@ -26,7 +27,12 @@ export const alienMethods = {
       const body = skeletonClone(alienState.template); // skeleton-safe deep clone
       body.scale.setScalar(alienState.scale);
       body.position.y = alienState.baseY;
+      body.traverse((o) => {
+        if (o.isMesh) o.castShadow = true;
+      });
       wrap.add(body);
+      // v1.3.0: bone-bound glowing red eyes (night-only; setNight toggles).
+      attachAlienEyes(body, alienState.eyeGeo, alienState.eyeMat, this._eyesNight);
       this.modelGroup.add(wrap);
       this.pool.push({ wrap, body, mixer: null, enemy: null });
     }
@@ -66,14 +72,22 @@ export const alienMethods = {
     this.alienHeadInst = new THREE.InstancedMesh(alienState.headGeo, alienState.material, count);
     this.alienBodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.alienHeadInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // v1.3.0: far-tier glowing red eye overlay (shares the head batch matrices).
+    if (alienState.eyeGeoFar && alienState.eyeMat) {
+      this.alienEyeInst = new THREE.InstancedMesh(alienState.eyeGeoFar, alienState.eyeMat, count);
+      this.alienEyeInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.alienEyeInst.visible = this._eyesNight;
+    }
     for (const e of this.enemies) this._writeAlienMatrix(e);
     this._zeroReservedSlots(this.alienBodyInst); // v1.1.3: hide reserved debug slots
     this._zeroReservedSlots(this.alienHeadInst);
+    this._zeroReservedSlots(this.alienEyeInst);
     // Whole-horde bounding spheres keep frustum culling correct.
     this.alienBodyInst.computeBoundingSphere();
     this.alienHeadInst.computeBoundingSphere();
     this.group.add(this.alienBodyInst);
     this.group.add(this.alienHeadInst);
+    if (this.alienEyeInst) this.group.add(this.alienEyeInst);
   },
 
   /**
@@ -91,6 +105,7 @@ export const alienMethods = {
     _mat4.compose(_vPos.set(e.x, 0, e.z), _quat, _vScale.setScalar(s));
     this.alienBodyInst.setMatrixAt(e.index, _mat4);
     this.alienHeadInst.setMatrixAt(e.index, _mat4);
+    if (this.alienEyeInst) this.alienEyeInst.setMatrixAt(e.index, _mat4);
     this._matrixDirty = true;
   },
 

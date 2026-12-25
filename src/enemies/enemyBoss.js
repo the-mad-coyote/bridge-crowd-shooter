@@ -99,8 +99,27 @@ export const bossMethods = {
       }
     }
 
+    // v1.3.0: glowing red eyes on the head sphere (night mode only). The
+    // boss has no skeleton, so the eyes are manually placed primitives in a
+    // group named 'alien-eyes' (found by EnemyManager.setNight). Materials
+    // are per-build so _disposeBoss can free them like the rest.
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1a1a, toneMapped: false });
+    const eyeGeo = new THREE.SphereGeometry(0.045, 8, 6);
+    const eyes = new THREE.Group();
+    eyes.name = 'alien-eyes';
+    eyes.visible = this._eyesNight;
+    for (const x of [-0.08, 0.08]) {
+      const eye = new THREE.Mesh(eyeGeo, eyeMat);
+      eye.position.set(x, 1.22, 0.185); // front of the head sphere (r = 0.2 @ y 1.18)
+      eyes.add(eye);
+    }
+    g.add(eyes);
+
     g.scale.setScalar(scale);
     g.position.set(0, 0, this.layout.bossZ);
+    g.traverse((o) => {
+      if (o.isMesh) o.castShadow = true; // boss materials are per-build, safe
+    });
     this.group.add(g);
 
     const hpLabel = makeHpLabel(1.5);

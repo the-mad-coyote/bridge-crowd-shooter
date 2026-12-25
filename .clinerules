@@ -7,5 +7,6 @@
 ## Workflow
 - Read only the line ranges you need (ranged reads) instead of loading whole
   large files.
+- Read only the top ~15 lines of `CHANGELOG.md`; never load it fully.
 - Keep thinking concise; prefer short plans and direct edits.
 - Verify with `npm run build` before committing.

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SETTINGS } from '../settings.js';
+import { extractAlienEyes } from './enemyEyes.js';
 // Instance slots reserved beyond the stage carpet for developer-debug-spawned
 // Super Soldiers (EnemyManager.spawnDebugElite, the `0` key in debug mode),
 // so on-demand elites can never overflow the instanced batches.
@@ -23,6 +24,13 @@ const ENEMY_HEAD_Y = 1.08;
 // GLTFLoader against the glb URL) and contains SkinnedMesh parts with 'idle'
 // and 'walk' animation clips. If the load fails, `alienState.failed` flips and
 // the game falls back cleanly to the existing red primitive instanced meshes.
+// v1.3.0: the alien head glb carries three flat octagonal eye fans baked
+// into head-mesh (all verts skinned to the 'head' bone, weight 1.0, so
+// head-mesh local space == head-bone space). The glowing-red night eyes
+// re-use these exact triangles as an overlay (see enemyEyes.js): `eyeGeo`
+// stays in head-mesh/bone local space (near tier parents it to the bone);
+// `eyeGeoFar` is baked into the far-tier batch frame.
+
 const alienState = {
   template: null, // loaded scene (never added to the render graph directly)
   clips: [], // animation clips ('idle', 'walk', ...)
@@ -35,6 +43,10 @@ const alienState = {
   bodyGeo: null,
   headGeo: null,
   material: null,
+  // v1.3.0 glowing red night eyes (head-mesh local space / far-tier bake).
+  eyeGeo: null,
+  eyeGeoFar: null,
+  eyeMat: null,
 };
 
 /** Find a skinned mesh by name inside the loaded template. */
@@ -82,6 +94,22 @@ const alienReady = new Promise((resolve) => {
         alienState.bodyGeo = _bakeAlienGeometry(bodyMesh);
         alienState.headGeo = _bakeAlienGeometry(headMesh);
         alienState.material = bodyMesh.material;
+        // v1.3.0: glowing red night eyes — re-use the baked eye-fan triangles
+        // as an overlay. `eyeGeo` stays in head-mesh/bone local space (near
+        // tier parents it to the head bone); `eyeGeoFar` is baked into the
+        // far-tier batch frame exactly like bodyGeo/headGeo.
+        alienState.eyeGeo = extractAlienEyes(headMesh);
+        if (alienState.eyeGeo) {
+          alienState.eyeGeoFar = alienState.eyeGeo.clone();
+          alienState.eyeGeoFar.applyMatrix4(headMesh.matrixWorld);
+          alienState.eyeGeoFar.scale(
+            alienState.scale, alienState.scale, alienState.scale);
+          alienState.eyeGeoFar.translate(0, alienState.baseY, 0);
+          alienState.eyeMat = new THREE.MeshBasicMaterial({
+            color: 0xff1a1a,
+            toneMapped: false, // keep the glow vivid, unaffected by tonemapping
+          });
+        }
       }
       resolve();
     },

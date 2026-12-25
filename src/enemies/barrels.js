@@ -74,6 +74,7 @@ export class BarrelManager {
   _spawnBarrel(x, z) {
     const cfg = SETTINGS.barrels;
     const mesh = new THREE.Mesh(this.barrelGeo, BARREL_MAT);
+    mesh.castShadow = true;
     mesh.position.set(x, cfg.height / 2, z);
     mesh.rotation.y = Math.random() * Math.PI;
     this.group.add(mesh);
@@ -133,6 +134,7 @@ export class BarrelManager {
       roughness: 0.35,
     });
     const mesh = new THREE.Mesh(PICKUP_GEO, mat);
+    mesh.castShadow = true;
     mesh.position.set(x, 1.0, z);
     this.group.add(mesh);
 
