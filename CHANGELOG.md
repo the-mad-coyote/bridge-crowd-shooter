@@ -3,6 +3,21 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.9]
+- **Fix:** Super Soldier arm animation locked. The idle clip in
+  `character-alien.glb` overrides both arm bones every frame (the arms flap
+  sideways), so the mixer's output is now explicitly overwritten after every
+  `mixer.update(dt)` (`_poseEliteArms`): `arm-left` points forward and
+  slightly inward behind the shield (rotation ≈ `(-0.9, 0.25, -0.2)`, hand
+  hidden at the shield's back center) with a subtle `sin(time * 2.5) * 0.05`
+  pitch bob so the shield sways naturally with the arm, while `arm-right`
+  stays completely still at the side.
+- **Change:** the riot shield is now attached to `arm-left` (was `arm-right`
+  in v1.1.8) at local position `(0, -0.05, 0.22)` in front of the chest
+  below the mouth, rotation locked upright; the v1.1.8 per-frame world-matrix
+  re-solve (`_poseEliteShield`) is removed — the shield simply rides the
+  posed arm bone.
+
 ## [1.1.8]
 - **Fix:** Super Soldier shield mount. The riot shield is now attached to the
   bent `arm-right` bone (the arm the idle clip already holds forward) instead
