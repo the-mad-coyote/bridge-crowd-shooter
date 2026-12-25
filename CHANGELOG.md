@@ -3,6 +3,25 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.4]
+- **Fix:** red (−N) gate panels no longer subtract the soldiers a paired green
+  (+N) pad just added on the same gate. `Crowd.setCount()` now places every
+  soldier on its formation slot immediately — previously new soldiers sat at
+  the world origin until the next `update()`, and x = 0 classifies as *right*
+  side, so a `sub` panel subtracted the freshly added soldiers instead of the
+  real right-side ones. `removeSide()` also removes oldest-first now, so it
+  can never eat the newest additions.
+- **Feature:** Super Soldier riot shields are gripped at 1.25x scale
+  (`elite.shieldScale`) on the `arm-left` bone, with a slight backward lean so
+  the 3x elite reads as holding the slab in front of its torso.
+- **Feature:** frontal shield armor — bullets landing on the elite's facing
+  hemisphere are deflected by the shield and deal only
+  `elite.damageMultiplier` (0.3) damage with metallic ricochet sparks;
+  flank/rear hits bypass the shield and deal full damage.
+- **Change:** Super Soldier HP retuned to offset the shield —
+  `elite.hpFactor` 9 → 7 (a stage-1 elite has 35 HP instead of 45; frontal
+  fire still needs ~117 bullets, flank fire ~35).
+
 ## [1.1.3]
 - **Fix:** Super Soldier riot shields are halved (`elite.shieldHeight` 3.85 →
   1.925 world units) and re-anchored. The shield glb's origin sits at its

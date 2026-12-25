@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.1.3';
+export const GAME_VERSION = '1.1.4';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -173,31 +173,35 @@ export const SETTINGS = {
     // (`styles` cycled per wave) cuts through all of its rows.
     gaps: { everyRows: 4, width: 1.7, styles: ['left', 'center', 'right'] },
     // Elite Super Soldiers (v1.1.0, re-tuned v1.1.1, deterministic v1.1.2,
-    // re-armored v1.1.3): the bridge runs along -Z, so a wave's progress is
-    // |z| / bridge length. Past `firstEliteProgress`, every `everyNWaves`-th
-    // eligible wave embeds AT MOST ONE of them inside the regular formation —
-    // a deterministic cadence (v1.1.1's per-wave chance roll is gone, and its
-    // spliced elite was never committed, so none spawned). Same alien model at
-    // 3x scale, a cloned /models/shield-rectangle.glb riot shield (v1.1.3:
-    // half the v1.1.1 height, centered on the torso instead of towering over
-    // the head; held out in front of the 3x torso facing the squad; attached
-    // to the 'arm-left' bone, falling back to a wrap-space placement), 9x base
-    // HP (v1.1.3: 3x tougher than v1.1.2), a wider hit radius matching the 3x
-    // body, a floating HP bar above the head, and a clash that absorbs/cancels
-    // 3 player soldiers instead of 1. Regular enemies within `clearanceRadius`
-    // (XZ) of an elite are dropped at spawn so nothing clips into the 3x body
-    // + shield.
+    // re-armored v1.1.3, shielded v1.1.4): the bridge runs along -Z, so a
+    // wave's progress is |z| / bridge length. Past `firstEliteProgress`, every
+    // `everyNWaves`-th eligible wave embeds AT MOST ONE of them inside the
+    // regular formation — a deterministic cadence (v1.1.1's per-wave chance
+    // roll is gone, and its spliced elite was never committed, so none
+    // spawned). Same alien model at 3x scale, a cloned
+    // /models/shield-rectangle.glb riot shield (v1.1.4: gripped at 1.25x the
+    // v1.1.3 torso-cover size on the 'arm-left' bone with a slight backward
+    // lean, falling back to a wrap-space placement) that deflects ~70% of
+    // frontal hits (`damageMultiplier` 0.3 — bullets landing on the elite's
+    // facing hemisphere are shielded; flank/rear hits deal full damage), 7x
+    // base HP (v1.1.4 retune: 35 HP at stage 1, offsetting the shield armor),
+    // a wider hit radius matching the 3x body, a floating HP bar above the
+    // head, and a clash that absorbs/cancels 3 player soldiers instead of 1.
+    // Regular enemies within `clearanceRadius` (XZ) of an elite are dropped at
+    // spawn so nothing clips into the 3x body + shield.
     elite: {
       everyNWaves: 3, // deterministic cadence: one elite every Nth eligible wave
       firstEliteProgress: 0.25, // no elites before this fraction of the bridge length
       clearanceRadius: 2.0, // regular enemies this close (XZ) to an elite are removed
       scale: 3, // body scale vs. regular enemies
-      hpFactor: 9, // max HP vs. the stage-scaled regular enemy HP — v1.1.3: 3x tougher (3 × the v1.1.2 value)
+      hpFactor: 7, // max HP vs. the stage-scaled regular enemy HP — v1.1.4: retuned 9 → 7 (35 HP at stage 1) to offset the frontal shield armor
+      damageMultiplier: 0.3, // v1.1.4: frontal shield hits deal 30% damage (~70% mitigation); flank/rear hits bypass the shield
       hitRadius: 1.5, // bullet hit radius (regular enemies: 0.55)
       hitMaxY: 3.9, // bullet hit height window (regular enemies: 1.3)
       clashSoldiers: 3, // player soldiers cancelled in a clash (regular: 1)
       shieldUrl: '/models/shield-rectangle.glb',
       shieldHeight: 1.925, // world height — v1.1.3: halved from 3.85 so the riot shield covers the torso instead of towering over the head
+      shieldScale: 1.25, // v1.1.4: grip scale multiplier on top of shieldHeight (arm-left attachment)
       labelHeight: 0.7, // world height of the floating HP bar sprite
     },
     // Animated 3D alien model (character-alien.glb, loaded once at startup).

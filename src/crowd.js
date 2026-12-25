@@ -232,6 +232,15 @@ export class Crowd {
       this.group.remove(s);
     }
     this.slots = computeSlots(this.soldiers.length, c.soldierSpacing);
+    // Place every soldier on its formation slot immediately. Newly added
+    // soldiers (gate +N panels, +1 pads) would otherwise sit at the origin
+    // until the next update() — and x = 0 counts as the RIGHT side, so a
+    // `sub` panel on the same gate would subtract the just-added soldiers
+    // instead of the squad's real right-side soldiers (v1.1.4 red-gate fix).
+    for (let i = 0; i < this.soldiers.length; i++) {
+      const slot = this.slots[i];
+      this.soldiers[i].position.set(this.center.x + slot.x, 0, this.center.z + slot.z);
+    }
   }
 
   addSoldiers(n) {
@@ -256,12 +265,16 @@ export class Crowd {
   /** Remove up to `n` soldiers, preferring the given side (-N gate panels). */
   removeSide(isLeft, n) {
     let removed = 0;
-    for (let i = this.soldiers.length - 1; i >= 0 && removed < n; i--) {
+    // Oldest-first: subtract the squad's established soldiers on this side,
+    // not the newest arrivals (v1.1.4: end-iteration let a `sub` panel eat
+    // soldiers added by the +N panel of the same gate).
+    for (let i = 0; i < this.soldiers.length && removed < n; i++) {
       const s = this.soldiers[i];
       if ((s.position.x < 0) !== isLeft) continue;
       this.effects.burst(s.position, SETTINGS.colors.soldierBody, 4, 0.5);
       this.group.remove(s);
       this.soldiers.splice(i, 1);
+      i--; // the array shifted left after the splice
       removed++;
     }
     if (removed > 0) {

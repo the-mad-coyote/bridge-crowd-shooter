@@ -855,8 +855,9 @@ export class EnemyManager {
    * Attach a cloned shield-rectangle mesh to an elite view. Preferred: parent
    * it to the 'arm-left' bone so the shield rides the idle animation — the
    * local matrix is solved so the shield sits in front of the torso, facing
-   * the squad (+Z), at the bind pose. Fallback: a plain torso-front placement
-   * on the wrap when the bone or the shield glb is unavailable.
+   * the squad (+Z) at a slight grip tilt (v1.1.4), at the bind pose. Fallback:
+   * a plain torso-front placement on the wrap when the bone or the shield glb
+   * is unavailable.
    */
   _attachShield(e) {
     const view = e._eliteView;
@@ -864,18 +865,22 @@ export class EnemyManager {
     const eliteCfg = SETTINGS.enemies.elite;
     const shield = shieldState.template.clone(true); // shares geometry/material
     const box = new THREE.Box3().setFromObject(shieldState.template);
-    const s = eliteCfg.shieldHeight / Math.max(box.max.y - box.min.y, 1e-4);
-    // Wrap-space placement (v1.1.3): the shield glb's origin sits at its
-    // BOTTOM edge, so the v1.1.1 placement (origin at chest height) towered
-    // over the 3x head — the slab spanned y 2.0 → 5.9 on a 4.05-tall body.
-    // Center the (halved) shield on the torso instead: drop the origin by
-    // half the scaled geometry height and pull it slightly closer to the
-    // body (z 1.0 → 0.85), facing the squad (+Z).
+    // v1.1.4: grip the shield at `shieldScale` (1.25x) the v1.1.3 torso-cover
+    // size. The v1.1.3 centering math still applies: the glb's origin sits at
+    // its BOTTOM edge, so drop the origin by half the scaled geometry height
+    // to keep the slab centered on the torso instead of towering over the
+    // 3x head.
+    const s =
+      (eliteCfg.shieldHeight / Math.max(box.max.y - box.min.y, 1e-4)) *
+      (eliteCfg.shieldScale ?? 1);
     const torsoY = SETTINGS.enemies.model.height * eliteCfg.scale * 0.5;
     const originDrop = ((box.max.y + box.min.y) / 2) * s; // geometry center above the glb origin
+    // v1.1.4: slight backward lean (top edge toward the body) around the
+    // bottom-edge origin so the 3x elite reads as gripping the slab.
+    const SHIELD_TILT = -0.1;
     const desired = new THREE.Matrix4().compose(
       new THREE.Vector3(0, torsoY - originDrop, 0.85),
-      new THREE.Quaternion(),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(SHIELD_TILT, 0, 0)),
       new THREE.Vector3(s, s, s)
     );
     let bone = null;
@@ -891,6 +896,7 @@ export class EnemyManager {
     } else {
       shield.position.setFromMatrixPosition(desired);
       shield.scale.setScalar(s);
+      shield.rotation.x = SHIELD_TILT;
       view.wrap.add(shield);
     }
     view.shield = shield;
@@ -1170,8 +1176,26 @@ export class EnemyManager {
       const r = e.elite ? eliteCfg.hitRadius : 0.55;
       if (dx * dx + dz * dz > r * r) continue;
       if (pos.y < 0 || pos.y > (e.elite ? eliteCfg.hitMaxY : 1.3)) continue;
-      e.hpLeft -= cfg.bulletDamage;
-      this.effects.hitFlash(pos);
+      // v1.1.4: frontal shield armor. Bullets landing on the elite's facing
+      // hemisphere (the squad side — rotY tracks the squad every frame) are
+      // deflected by the riot shield and deal only `damageMultiplier` (~30%)
+      // damage with metallic ricochet sparks; flank/rear hits bypass the
+      // shield and deal full damage.
+      let dmg = cfg.bulletDamage;
+      let shielded = false;
+      if (e.elite) {
+        const frontal = dx * Math.sin(e.rotY) + dz * Math.cos(e.rotY);
+        if (frontal > 0) {
+          dmg *= eliteCfg.damageMultiplier;
+          shielded = true;
+        }
+      }
+      e.hpLeft -= dmg;
+      if (shielded) {
+        this.effects.burst(pos, 0xcfd8e6, 2, 0.45); // metallic shield sparks
+      } else {
+        this.effects.hitFlash(pos);
+      }
       if (e.hpLeft <= 0) {
         this.effects.burst(
           _enemyPos.set(e.x, e.elite ? 2.4 : 0.8, e.z),
