@@ -3,8 +3,18 @@
 import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SETTINGS } from '../settings.js';
-import { alienState, shieldState, _vScale } from './enemyModels.js';
+import { alienState, shieldState } from './enemyModels.js';
 import { makeHpLabel } from './barrels.js';
+
+// v1.1.10 shield placement, in wrap/root space (wrap origin = the elite's
+// feet, +Z = the elite's facing direction toward the player): the slab sits
+// in front of the lower chest/belly below the chin, facing +Z, never
+// covering the eyes/mouth. The shield glb's origin is its bottom edge, so
+// `shieldY = 0.28` puts the slab's bottom at 0.28 and its top (world height
+// 1.925 × 1.25 = 2.406) at ~2.69 — just below the ~2.83 chin line of the
+// 3x body. `shieldZ = 0.32` clears the ~0.105 torso front with a gap.
+const SHIELD_Y = 0.28;
+const SHIELD_Z = 0.32;
 
 export const eliteMethods = {
 
@@ -15,6 +25,12 @@ export const eliteMethods = {
    * from `_syncEliteModels()` once the .glb is available; destroyed by
    * `_removeEliteView()` on death/cull/reset. Geometries/materials are
    * template-shared and never disposed here.
+   *
+   * v1.1.10: NO AnimationMixer is created for the elite. The glb's idle clip
+   * animates `arm-left.rotation` / `arm-right.rotation` every frame (±30–45°
+   * Z flail), which is what dragged the shield behind the back and stuck the
+   * arms out in a T-pose in earlier attempts. Without a mixer, nothing ever
+   * touches the bone transforms — `_poseEliteArms` owns them exclusively.
    */
   _buildEliteView(e) {
     if (!alienState.template || e._eliteView) return;
@@ -26,10 +42,8 @@ export const eliteMethods = {
     body.position.y = alienState.baseY * eliteCfg.scale;
     wrap.add(body);
     this.modelGroup.add(wrap);
-    const mixer = this._createAlienMixer(body);
-    // v1.1.9: cache the arm bones — the idle clip flails both arms every
-    // frame, so `_poseEliteArms` overwrites their rotations after each
-    // mixer.update(dt) (left arm locked behind the shield, right arm still).
+    // v1.1.10: cache the arm bones — posed by `_poseEliteArms` (no mixer
+    // overrides them anymore).
     let armLeft = null;
     let armRight = null;
     body.traverse((o) => {
@@ -44,20 +58,22 @@ export const eliteMethods = {
       e.z
     );
     this.group.add(hpLabel.sprite);
-    e._eliteView = { wrap, body, mixer, hpLabel, shield: null, armLeft, armRight, time: 0 };
+    e._eliteView = { wrap, body, mixer: null, hpLabel, shield: null, armLeft, armRight, time: 0 };
     this._attachShield(e);
+    this._poseEliteArms(e._eliteView); // lock the rest + grip pose immediately
   },
 
   /**
-   * Attach a cloned shield-rectangle mesh to an elite view. v1.1.9: parented
-   * to the 'arm-left' bone and locked behind the shield — the arm points
-   * forward and slightly inward (posed by `_poseEliteArms` after every
-   * mixer.update) with the slab sitting in the hand's local space directly
-   * in front of the chest, below the mouth. The idle clip flails both arm
-   * bones every frame, so the arm rotations are explicitly overwritten after
-   * each mixer update — the mixer can never drag the shield out of the grip
-   * pose. Fallback: a plain torso-front placement on the wrap when the bone
-   * or the shield glb is unavailable.
+   * Attach a cloned shield-rectangle mesh to an elite view. v1.1.10: the
+   * shield is parented to `view.wrap` — the Super Soldier's root group, NOT
+   * inside the bone hierarchy — and placed cleanly in root space at
+   * `(0, 0.28, 0.32)` with `rotation (0, 0, 0)`, facing +Z toward the
+   * player. Attaching it to the 'arm-left' bone failed because the
+   * Blender-exported bone local axes are twisted (the shield ended up
+   * behind his back); root-space placement is deterministic and immune to
+   * bone-axis twists. The glb's origin sits at its bottom edge, so the
+   * slab spans y ∈ [0.28, 2.69] — in front of the lower chest/belly below
+   * the chin, never covering the eyes/mouth.
    */
   _attachShield(e) {
     const view = e._eliteView;
@@ -70,56 +86,41 @@ export const eliteMethods = {
     const worldScale =
       (eliteCfg.shieldHeight / Math.max(box.max.y - box.min.y, 1e-4)) *
       (eliteCfg.shieldScale ?? 1);
-    const bone = view.armLeft;
-    if (bone) {
-      // v1.1.9: the shield is a child of the 'arm-left' bone, so its local
-      // offset/scale live in bone space — divide out the bone's world scale
-      // (the 3x-scaled body root) to keep the slab at the configured world
-      // size and the hand offset in world units: position (0, -0.05, 0.22)
-      // in front of the chest below the mouth, rotation locked upright.
-      view.body.updateMatrixWorld(true);
-      const boneScale = bone.getWorldScale(_vScale).x || 1;
-      shield.position.set(0, -0.05 / boneScale, 0.22 / boneScale);
-      shield.rotation.set(0, 0, 0);
-      shield.scale.setScalar(worldScale / boneScale);
-      bone.add(shield);
-    } else {
-      // Fallback (no arm-left bone): plain torso-front placement on the wrap.
-      const modelH = SETTINGS.enemies.model.height * eliteCfg.scale;
-      const chinY = modelH * 0.7; // shoulder/chin line on the 3x alien
-      const topDrop = 0.35; // top edge sits this far BELOW the chin line
-      const forwardZ = 1.55; // torso clearance
-      shield.position.set(
-        0,
-        chinY - topDrop - (box.max.y - box.min.y) * worldScale,
-        forwardZ
-      );
-      shield.scale.setScalar(worldScale);
-      view.wrap.add(shield);
-    }
+    shield.position.set(0, SHIELD_Y, SHIELD_Z);
+    shield.rotation.set(0, 0, 0); // face +Z toward the player
+    shield.scale.setScalar(worldScale);
+    view.wrap.add(shield);
     view.shield = shield;
-    this._poseEliteArms(view); // lock the grip pose immediately
   },
 
   /**
-   * v1.1.9: lock the elite's arm pose AFTER every `mixer.update(dt)`. The
-   * idle clip in character-alien.glb overrides both arm bones every frame
-   * (the arms flap sideways), so the mixer's output is explicitly
-   * overwritten here: 'arm-left' points forward and slightly inward behind
-   * the shield (the hand sits hidden at the shield's back center) with a
-   * subtle `sin(time * 2.5) * 0.05` pitch bob so the shield — parented to
-   * the bone — sways naturally with the arm; 'arm-right' stays completely
-   * still at the side.
+   * v1.1.10: owns the arm bones exclusively (elites get NO AnimationMixer —
+   * the glb's idle clip flails both arm bones every frame, which is what
+   * dragged the shield behind the back and stuck the arms in a T-pose).
+   * The glb's bind pose is a T-pose — every bone rest rotation is identity
+   * and the arm geometry extends along ±X in bind space — so both arms are
+   * rotated OUT of it into a natural rest with clean, deterministic Euler
+   * angles: 'arm-right' hangs straight down at his right side
+   * (`rotation.set(0, 0, 0)`), 'arm-left' swings forward + inward (Z −1.22
+   * rad ≈ −70°, X −0.35 rad ≈ −20°) so his left hand tucks behind the
+   * root-space shield instead of sticking out sideways. The left arm's
+   * forward swing is synced with the shield's `sin(time * 3) * 0.02`
+   * vertical bob.
    */
   _poseEliteArms(view) {
-    if (view.armLeft) {
-      view.armLeft.rotation.set(
-        -0.9 + Math.sin(view.time * 2.5) * 0.05,
-        0.25,
-        -0.2
-      );
+    if (view.shield) {
+      view.shield.position.y = SHIELD_Y + Math.sin(view.time * 3) * 0.02;
     }
-    if (view.armRight) view.armRight.rotation.set(0, 0, 0);
+    if (view.armRight) {
+      // Hangs down at his right side — completely still (bind identity).
+      view.armRight.rotation.set(0, 0, 0);
+    }
+    if (view.armLeft) {
+      // Forward swing synced with the shield bob (a touch more forward at
+      // the bob's peak so the hand stays tucked behind the slab).
+      const swing = Math.sin(view.time * 3) * 0.02;
+      view.armLeft.rotation.set(-0.35 + swing, 0, -1.22);
+    }
   },
 
   /** Destroy an elite's near-tier view (clone + shield + HP bar sprite). */
@@ -155,7 +156,7 @@ export const eliteMethods = {
         v.wrap.rotation.y = e.rotY;
         if (v.mixer) v.mixer.update(dt);
         v.time += dt;
-        this._poseEliteArms(v); // v1.1.9: lock the arms AFTER the clip runs
+        this._poseEliteArms(v); // v1.1.10: arms are mixer-free — pose + bob
         if (!e._eliteShown) {
           e._eliteShown = true;
           this._hideEnemy(e); // zero the instanced matrices (no double-draw)

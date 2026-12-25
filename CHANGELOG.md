@@ -3,6 +3,30 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.10]
+- **Fix:** Super Soldier shield mount. The riot shield is now attached to the
+  Super Soldier's root group (`view.wrap`) — NOT inside the bone hierarchy —
+  and placed cleanly in root space at `(0, 0.28, 0.32)` with rotation
+  `(0, 0, 0)`, facing +Z toward the player: in front of the lower
+  chest/belly below the chin, never covering the eyes/mouth. Attaching the
+  shield directly as a child of the `arm-left` bone failed because the
+  Blender-exported bone local axes are twisted, sending the shield behind
+  his back; root-space placement is deterministic and immune to bone-axis
+  twists. A gentle vertical bob (`0.28 + sin(time * 3) * 0.02`) sways the
+  slab.
+- **Fix:** arm poses without T-pose. Elites no longer get an AnimationMixer
+  (the glb's idle clip flailed both arm bones every frame, dragging the
+  shield and resetting the pose). The glb's bind pose is a T-pose (identity
+  bone rest rotations, arm geometry along ±X), so `_poseEliteArms` rotates
+  both arms out of it with clean Euler angles: `arm-right` stays completely
+  still at `rotation.set(0, 0, 0)` hanging down at his right side, while
+  `arm-left` swings forward + inward (Z −70°, X −20°) so his left hand
+  tucks behind the shield instead of sticking out sideways, its subtle
+  forward swing synced with the shield bob.
+- **Change:** removed the temporary `puppeteer-core` devDependency added
+  during debugging; the `0`-key debug spawn position is restored to its
+  committed values.
+
 ## [1.1.9]
 - **Fix:** Super Soldier arm animation locked. The idle clip in
   `character-alien.glb` overrides both arm bones every frame (the arms flap
