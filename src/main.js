@@ -36,20 +36,31 @@ const camera = new THREE.PerspectiveCamera(
 );
 camera.position.set(0, cam.height, SETTINGS.crowd.startZ + cam.distance);
 
-// --- Post-processing (v1.4.0: selective HDR bloom, night mode only) ------------
-// Only the alien eyes are pushed above the bloom threshold (HDR color 3.5,
+// --- Post-processing (v1.4.1: selective HDR bloom, night mode only) ------------
+// Only the alien eyes are pushed above the bloom threshold (HDR color 4.0,
 // toneMapped: false in enemyModels.js / enemyBoss.js), so the composer stays
 // a night-mode effect: day mode keeps the plain renderer path (sharp + MSAA).
-const composer = new EffectComposer(renderer);
+// v1.4.1: the default EffectComposer target is UnsignedByteType, which clamps
+// HDR colors > 1.0 BEFORE UnrealBloomPass sees them — so the eyes never
+// crossed the threshold. A HalfFloatType render target (with 4x MSAA) keeps
+// the > 1.0 eye colors intact through the bloom chain.
+const composerTarget = new THREE.WebGLRenderTarget(
+  window.innerWidth,
+  window.innerHeight,
+  { type: THREE.HalfFloatType, samples: 4 }
+);
+const composer = new EffectComposer(renderer, composerTarget);
+composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+composer.setSize(window.innerWidth, window.innerHeight);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.65, // strength
-  0.45, // radius
+  0.85, // strength
+  0.5, // radius
   1.05  // threshold — only HDR eye colors exceed it
 );
 composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
+composer.addPass(new OutputPass()); // last: tone mapping + sRGB output happen here, after bloom
 let isNight = false; // flipped by the ThemeManager callback; gates composer vs plain render
 
 // --- Lights --------------------------------------------------------------------

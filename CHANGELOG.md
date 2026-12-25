@@ -3,6 +3,19 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.4.1]
+- **Fix:** night-mode eye bloom never actually glowed — the default
+  `EffectComposer` render target is `UnsignedByteType`, which clamps HDR
+  colors > 1.0 before `UnrealBloomPass` sees them. `src/main.js` now builds
+  the composer on a `THREE.WebGLRenderTarget` with `type:
+  THREE.HalfFloatType` and `samples: 4` (MSAA), sets the composer pixel
+  ratio/size, and tunes `UnrealBloomPass` to strength 0.85 / radius 0.5 /
+  threshold 1.05 with `OutputPass` last in the chain (tone mapping happens
+  after bloom, never before). The alien eye materials
+  (`enemyModels.js` shared material + `enemyBoss.js` boss eyes) are set to
+  HDR `new THREE.Color(4.0, 0.08, 0.08)` with `toneMapped: false`, so only
+  the red eyes exceed the threshold and emit a clear red neon glow at night.
+
 ## [1.4.0]
 - **Feature:** selective HDR bloom in night mode — `src/main.js` now wires an
   `EffectComposer` (RenderPass → `UnrealBloomPass` threshold 1.05, strength
