@@ -294,6 +294,31 @@ const alienReady = new Promise((resolve) => {
   );
 });
 
+// --- Shield model for the elite Super Soldiers (v1.1.0) ------------------------
+// /models/shield-rectangle.glb references Textures/colormap.png relative to
+// /models/ (resolved by GLTFLoader against the glb URL). On load failure the
+// elites simply fight without a shield.
+const shieldState = {
+  template: null,
+  failed: false,
+};
+
+const shieldReady = new Promise((resolve) => {
+  new GLTFLoader().load(
+    SETTINGS.enemies.elite.shieldUrl,
+    (gltf) => {
+      gltf.scene.updateMatrixWorld(true);
+      shieldState.template = gltf.scene;
+      resolve();
+    },
+    undefined,
+    () => {
+      shieldState.failed = true;
+      resolve();
+    }
+  );
+});
+
 // Scratch objects for instanced matrix writes — zero per-frame allocation
 const _mat4 = new THREE.Matrix4();
 const _quat = new THREE.Quaternion();
@@ -301,6 +326,7 @@ const _euler = new THREE.Euler();
 const _vPos = new THREE.Vector3();
 const _vUnit = new THREE.Vector3(1, 1, 1);
 const _vZero = new THREE.Vector3(0, 0, 0);
+const _vScale = new THREE.Vector3(1, 1, 1);
 const _enemyPos = new THREE.Vector3(); // passed to effects.burst (copied)
 
 /**
@@ -356,6 +382,14 @@ export class EnemyManager {
       this._applyPrimitiveVisibility();
       this._syncAlienModels(this._squadZ, 0);
     });
+    // The shield glb arrives independently of the alien template — attach it
+    // to any elite view already built without one.
+    shieldReady.then(() => {
+      if (shieldState.failed) return;
+      for (const e of this.enemies) {
+        if (e.elite && e._eliteView) this._attachShield(e);
+      }
+    });
 
     this._buildBoss();
     this._resetWaves();
@@ -380,9 +414,12 @@ export class EnemyManager {
     const f = cfg.formation;
     const dividerKeepOut = SETTINGS.bridge.dividerHalfWidth + 0.35;
     const hp = cfg.hp + (this.layout.stage - 1) * SETTINGS.stage.enemyHpPerStage;
+    const eliteCfg = cfg.elite;
+    const eliteHp = Math.round(hp * eliteCfg.hpFactor);
 
     for (const wave of this.waves) {
       const baseZ = wave.triggerZ - cfg.waveLead;
+      const waveEnemies = []; // this wave's formation slots (elite embedding)
       for (let r = 0; r < wave.rows; r++) {
         if (wave.gapEvery > 0 && r % wave.gapEvery === wave.gapEvery - 1) continue;
         const z = baseZ - r * f.rowSpacing;
@@ -391,14 +428,28 @@ export class EnemyManager {
           if (inDivider && Math.abs(x) < dividerKeepOut) continue;
           if (this._inLateralGap(x, wave.gapStyle)) continue;
           if (this._nearObstacle(x, z)) continue;
-          this.enemies.push({
+          const e = {
             x,
             z,
             rotY: 0, // faces +Z (toward the incoming squad) until it enters active range
             hpLeft: hp,
             alive: true,
             index: this.enemies.length, // fixed slot in the instanced meshes
-          });
+          };
+          this.enemies.push(e);
+          waveEnemies.push(e);
+        }
+      }
+      // Occasionally embed 1–2 elite Super Soldiers inside the formation:
+      // random formation slots are converted to 3x elites with 3x HP.
+      if (waveEnemies.length > 0 && Math.random() < eliteCfg.chance) {
+        const count =
+          eliteCfg.min + Math.floor(Math.random() * (eliteCfg.max - eliteCfg.min + 1));
+        for (let k = 0; k < count && waveEnemies.length > 0; k++) {
+          const e = waveEnemies.splice(Math.floor(Math.random() * waveEnemies.length), 1)[0];
+          e.elite = true;
+          e.hpLeft = eliteHp;
+          e.hpMax = eliteHp;
         }
       }
     }
@@ -444,6 +495,9 @@ export class EnemyManager {
    * are freed here.
    */
   _clearEnemies() {
+    for (const e of this.enemies) {
+      if (e._eliteView) this._removeEliteView(e);
+    }
     for (const slot of this.pool) {
       if (slot.enemy) {
         slot.enemy._pooled = false;
@@ -467,11 +521,13 @@ export class EnemyManager {
 
   /** Write one enemy's body + head instance matrices (position + facing). */
   _writeEnemyMatrix(e) {
+    if (e._eliteShown) return; // the dedicated elite clone draws this enemy
+    const s = e.elite ? SETTINGS.enemies.elite.scale : 1;
     _euler.set(0, e.rotY, 0);
     _quat.setFromEuler(_euler);
-    _mat4.compose(_vPos.set(e.x, ENEMY_BODY_Y, e.z), _quat, _vUnit);
+    _mat4.compose(_vPos.set(e.x, ENEMY_BODY_Y * s, e.z), _quat, _vScale.setScalar(s));
     this.bodyInst.setMatrixAt(e.index, _mat4);
-    _mat4.compose(_vPos.set(e.x, ENEMY_HEAD_Y, e.z), _quat, _vUnit);
+    _mat4.compose(_vPos.set(e.x, ENEMY_HEAD_Y * s, e.z), _quat, _vScale.setScalar(s));
     this.headInst.setMatrixAt(e.index, _mat4);
     // Keep the far-tier alien batch in sync for enemies NOT drawn by the
     // near-tier pool (pooled enemies are hidden in the far tier instead).
@@ -493,6 +549,7 @@ export class EnemyManager {
 
   _removeEnemy(e) {
     e.alive = false;
+    if (e._eliteView) this._removeEliteView(e);
     this._hideEnemy(e);
   }
 
@@ -548,13 +605,16 @@ export class EnemyManager {
   /**
    * Write one enemy's far-tier alien matrices (position + facing). The baked
    * geometries already include the template scale + ground offset, so the
-   * instance matrix is a plain position + Y-rotation at y = 0.
+   * instance matrix is a plain position + Y-rotation at y = 0 — elites are
+   * scaled up by `elite.scale` (the baked offset scales with it, keeping them
+   * standing on the deck).
    */
   _writeAlienMatrix(e) {
     if (!this.alienBodyInst) return;
+    const s = e.elite ? SETTINGS.enemies.elite.scale : 1;
     _euler.set(0, e.rotY, 0);
     _quat.setFromEuler(_euler);
-    _mat4.compose(_vPos.set(e.x, 0, e.z), _quat, _vUnit);
+    _mat4.compose(_vPos.set(e.x, 0, e.z), _quat, _vScale.setScalar(s));
     this.alienBodyInst.setMatrixAt(e.index, _mat4);
     this.alienHeadInst.setMatrixAt(e.index, _mat4);
     this._matrixDirty = true;
@@ -637,6 +697,123 @@ export class EnemyManager {
     });
   }
 
+  // --- Elite Super Soldier views (v1.1.0) ----------------------------------------
+
+  /**
+   * Lazily build the near-tier view for an elite: a dedicated 3x
+   * SkeletonUtils.clone of the alien template + a cloned shield + a floating
+   * HP bar (the boss's makeHpLabel component, scaled down). Called on demand
+   * from `_syncEliteModels()` once the .glb is available; destroyed by
+   * `_removeEliteView()` on death/cull/reset. Geometries/materials are
+   * template-shared and never disposed here.
+   */
+  _buildEliteView(e) {
+    if (!alienState.template || e._eliteView) return;
+    const eliteCfg = SETTINGS.enemies.elite;
+    const wrap = new THREE.Group();
+    wrap.visible = false;
+    const body = skeletonClone(alienState.template); // skeleton-safe deep clone
+    body.scale.setScalar(alienState.scale * eliteCfg.scale);
+    body.position.y = alienState.baseY * eliteCfg.scale;
+    wrap.add(body);
+    this.modelGroup.add(wrap);
+    const mixer = this._createAlienMixer(body);
+    const hpLabel = makeHpLabel(eliteCfg.labelHeight);
+    hpLabel.set(String(Math.ceil(e.hpLeft)));
+    hpLabel.sprite.position.set(
+      e.x,
+      SETTINGS.enemies.model.height * eliteCfg.scale + 0.55,
+      e.z
+    );
+    this.group.add(hpLabel.sprite);
+    e._eliteView = { wrap, body, mixer, hpLabel, shield: null };
+    this._attachShield(e);
+  }
+
+  /**
+   * Attach a cloned shield-rectangle mesh to an elite view. Preferred: parent
+   * it to the 'arm-left' bone so the shield rides the idle animation — the
+   * local matrix is solved so the shield sits in front of the torso, facing
+   * the squad (+Z), at the bind pose. Fallback: a plain torso-front placement
+   * on the wrap when the bone or the shield glb is unavailable.
+   */
+  _attachShield(e) {
+    const view = e._eliteView;
+    if (!view || view.shield || !shieldState.template) return;
+    const eliteCfg = SETTINGS.enemies.elite;
+    const shield = shieldState.template.clone(true); // shares geometry/material
+    const box = new THREE.Box3().setFromObject(shieldState.template);
+    const s = eliteCfg.shieldHeight / Math.max(box.max.y - box.min.y, 1e-4);
+    // Wrap-space placement: in front of the torso, facing the squad (+Z).
+    const desired = new THREE.Matrix4().compose(
+      new THREE.Vector3(0, SETTINGS.enemies.model.height * eliteCfg.scale * 0.38, 0.95),
+      new THREE.Quaternion(),
+      new THREE.Vector3(s, s, s)
+    );
+    let bone = null;
+    view.body.traverse((o) => {
+      if (!bone && o.name === 'arm-left') bone = o;
+    });
+    if (bone) {
+      view.wrap.updateMatrixWorld(true);
+      const desiredWorld = view.wrap.matrixWorld.clone().multiply(desired);
+      shield.matrixAutoUpdate = false;
+      shield.matrix.copy(bone.matrixWorld).invert().multiply(desiredWorld);
+      bone.add(shield);
+    } else {
+      shield.position.setFromMatrixPosition(desired);
+      shield.scale.setScalar(s);
+      view.wrap.add(shield);
+    }
+    view.shield = shield;
+  }
+
+  /** Destroy an elite's near-tier view (clone + shield + HP bar sprite). */
+  _removeEliteView(e) {
+    const view = e._eliteView;
+    if (!view) return;
+    if (view.mixer) view.mixer.stopAllAction();
+    view.wrap.removeFromParent();
+    view.hpLabel.sprite.removeFromParent();
+    view.hpLabel.sprite.material.map.dispose(); // per-view canvas texture only
+    view.hpLabel.sprite.material.dispose();
+    e._eliteView = null;
+  }
+
+  /**
+   * Keep elite Super Soldier views in sync with the living horde: within the
+   * near band an elite renders as a dedicated 3x animated clone (its instanced
+   * matrices are zeroed to avoid double-draw); outside the band — or while the
+   * alien .glb is unavailable — it falls back to the 3x-scaled instanced
+   * batches. Elites are excluded from the regular pool assignment.
+   */
+  _syncEliteModels(squadZ, dt) {
+    if (!alienState.template) return;
+    const nearRange = SETTINGS.enemies.model.nearRange;
+    for (const e of this.enemies) {
+      if (!e.elite || !e.alive) continue;
+      if (Math.abs(e.z - squadZ) < nearRange) {
+        if (!e._eliteView) this._buildEliteView(e);
+        const v = e._eliteView;
+        if (!v) continue; // .glb failed/still loading — instanced tiers render
+        v.wrap.visible = true;
+        v.wrap.position.set(e.x, 0, e.z);
+        v.wrap.rotation.y = e.rotY;
+        if (v.mixer) v.mixer.update(dt);
+        if (!e._eliteShown) {
+          e._eliteShown = true;
+          this._hideEnemy(e); // zero the instanced matrices (no double-draw)
+        }
+      } else {
+        if (e._eliteView) e._eliteView.wrap.visible = false;
+        if (e._eliteShown) {
+          e._eliteShown = false;
+          this._writeEnemyMatrix(e); // back to the instanced tiers (3x scale)
+        }
+      }
+    }
+  }
+
   /**
    * Keep the two alien tiers in sync with the living horde:
    *  1. release pool slots whose enemy died or left the near band
@@ -672,7 +849,9 @@ export class EnemyManager {
       const buf = this._assignBuf;
       buf.length = 0;
       for (const e of this.enemies) {
-        if (!e.alive || e._pooled) continue;
+        // Elites are excluded: they render via dedicated 3x clones
+        // (_syncEliteModels) so the regular pool never double-draws them.
+        if (!e.alive || e._pooled || e.elite) continue;
         if (Math.abs(e.z - squadZ) >= nearRange) continue;
         buf.push(e);
       }
@@ -851,7 +1030,7 @@ export class EnemyManager {
   /** Bullet hit test against enemy soldiers. Consumes the bullet on a hit. */
   hitTest(pos) {
     const cfg = SETTINGS.enemies;
-    const r = 0.55;
+    const eliteCfg = cfg.elite;
     // Active-range culling: bullets only ever travel ~maxRange ahead of the
     // squad, so enemies farther than activeRange away can never be hit.
     for (const e of this.enemies) {
@@ -859,14 +1038,23 @@ export class EnemyManager {
       if (Math.abs(e.z - this._squadZ) >= cfg.activeRange) continue;
       const dx = pos.x - e.x;
       const dz = pos.z - e.z;
+      // Elites have a wider hit radius matching their 3x body.
+      const r = e.elite ? eliteCfg.hitRadius : 0.55;
       if (dx * dx + dz * dz > r * r) continue;
-      if (pos.y < 0 || pos.y > 1.3) continue;
+      if (pos.y < 0 || pos.y > (e.elite ? eliteCfg.hitMaxY : 1.3)) continue;
       e.hpLeft -= cfg.bulletDamage;
       this.effects.hitFlash(pos);
       if (e.hpLeft <= 0) {
-        this.effects.burst(_enemyPos.set(e.x, 0.8, e.z), 0xff6655, 8, 0.6);
+        this.effects.burst(
+          _enemyPos.set(e.x, e.elite ? 2.4 : 0.8, e.z),
+          0xff6655,
+          e.elite ? 16 : 8,
+          e.elite ? 1.1 : 0.6
+        );
         this._removeEnemy(e);
         if (this.onEnemyKilled) this.onEnemyKilled();
+      } else if (e.elite && e._eliteView) {
+        e._eliteView.hpLabel.set(String(Math.ceil(e.hpLeft))); // redraw only on change
       }
       return true;
     }
@@ -901,6 +1089,7 @@ export class EnemyManager {
       if (!e.alive) {
         this.enemies.splice(i, 1);
       } else if (e.z > crowdCenter.z + 25) {
+        if (e._eliteView) this._removeEliteView(e);
         this._hideEnemy(e);
         e.alive = false;
         this.enemies.splice(i, 1);
@@ -920,15 +1109,25 @@ export class EnemyManager {
       this._writeEnemyMatrix(e);
 
       if (d < cfg.clashRadius) {
-        this.effects.burst(_enemyPos.set(e.x, 0.8, e.z), 0xff6655, 6, 0.55);
+        this.effects.burst(
+          _enemyPos.set(e.x, e.elite ? 1.6 : 0.8, e.z),
+          0xff6655,
+          e.elite ? 12 : 6,
+          0.55
+        );
         this._removeEnemy(e);
-        this.crowd.loseSoldier();
+        // The elite Super Soldier cancels 3 player soldiers instead of 1.
+        const losses = e.elite ? cfg.elite.clashSoldiers : 1;
+        for (let i = 0; i < losses; i++) this.crowd.loseSoldier();
       }
     }
 
     // Two-tier alien LOD: near-tier pool clones advance here; the far tier is
     // drawn by the instanced alien batches (matrices kept in sync above).
     this._syncAlienModels(crowdCenter.z, dt);
+
+    // Elite Super Soldiers: dedicated 3x clones within the near band.
+    this._syncEliteModels(crowdCenter.z, dt);
 
     // Upload instance matrix changes (kills, clashes, facing updates)
     if (this._matrixDirty) {

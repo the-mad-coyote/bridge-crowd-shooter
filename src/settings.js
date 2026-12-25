@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.0.0';
+export const GAME_VERSION = '1.1.0';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -167,6 +167,25 @@ export const SETTINGS = {
     // is left empty (Z breathing gap), and each wave's lateral corridor
     // (`styles` cycled per wave) cuts through all of its rows.
     gaps: { everyRows: 4, width: 1.7, styles: ['left', 'center', 'right'] },
+    // Elite Super Soldiers (v1.1.0): each wave occasionally embeds 1–2 of
+    // them inside the regular formation. Same alien model at 3x scale, a
+    // cloned /models/shield-rectangle.glb shield (attached to the 'arm-left'
+    // bone, falling back to a torso-front placement), 3x max HP, a wider hit
+    // radius matching the 3x body, a floating HP bar above the head, and a
+    // clash that absorbs/cancels 3 player soldiers instead of 1.
+    elite: {
+      chance: 0.3, // probability that a wave embeds elites
+      min: 1, // minimum elites embedded per wave
+      max: 2, // maximum elites embedded per wave
+      scale: 3, // body scale vs. regular enemies
+      hpFactor: 3, // max HP vs. the stage-scaled regular enemy HP
+      hitRadius: 1.5, // bullet hit radius (regular enemies: 0.55)
+      hitMaxY: 3.9, // bullet hit height window (regular enemies: 1.3)
+      clashSoldiers: 3, // player soldiers cancelled in a clash (regular: 1)
+      shieldUrl: '/models/shield-rectangle.glb',
+      shieldHeight: 1.05, // world height of the shield mesh
+      labelHeight: 0.7, // world height of the floating HP bar sprite
+    },
     // Animated 3D alien model (character-alien.glb, loaded once at startup).
     // Two-tier LOD keeps the whole carpet rendering as real 3D aliens while
     // holding 120 FPS: enemies within `nearRange` |Δz| of the squad get one of

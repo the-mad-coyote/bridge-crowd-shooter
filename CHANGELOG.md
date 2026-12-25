@@ -3,6 +3,22 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.0]
+- **Feature:** elite "Super Soldier (Shield Brute)" enemies — each wave has a
+  30% chance to embed 1–2 elites at random formation slots: 3x body scale,
+  3x HP with a floating HP counter (redrawn only when the value changes), a
+  wider bullet hit radius/height window, a bigger death burst, and a clash
+  that cancels 3 player soldiers instead of 1.
+- **Feature:** elites carry a cloned `/models/shield-rectangle.glb` shield
+  (scaled to `elite.shieldHeight`), parented to the `arm-left` bone so it
+  rides the idle animation, with a torso-front fallback when the bone or the
+  glb is unavailable.
+- **Change:** elite rendering plugs into the existing two-tier alien LOD —
+  within `model.nearRange` an elite renders as a dedicated animated
+  `SkeletonUtils.clone` (regular pool slots skip elites to avoid
+  double-draw), beyond it the instanced batches draw it at 3x scale. All
+  tuning lives in `SETTINGS.enemies.elite` (`src/settings.js`).
+
 ## [1.0.0]
 - **Feature:** the player squad now marches as animated 3D soldiers — every
   soldier is a `SkeletonUtils.clone` of `/models/character-soldier.glb`
