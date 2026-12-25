@@ -106,7 +106,8 @@ const alienReady = new Promise((resolve) => {
             alienState.scale, alienState.scale, alienState.scale);
           alienState.eyeGeoFar.translate(0, alienState.baseY, 0);
           alienState.eyeMat = new THREE.MeshBasicMaterial({
-            color: 0xff1a1a,
+            // v1.4.0: HDR red (> 1.05 bloom threshold) so only the eyes glow
+            color: new THREE.Color(3.5, 0.12, 0.12),
             toneMapped: false, // keep the glow vivid, unaffected by tonemapping
             // v1.3.4: render the eyes cleanly on top of the face plane with
             // zero z-fighting and zero parallax shift at any viewing angle.

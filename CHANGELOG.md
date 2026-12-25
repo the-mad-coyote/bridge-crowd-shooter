@@ -3,6 +3,17 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.4.0]
+- **Feature:** selective HDR bloom in night mode — `src/main.js` now wires an
+  `EffectComposer` (RenderPass → `UnrealBloomPass` threshold 1.05, strength
+  0.65, radius 0.45 → OutputPass) and renders through it only when the
+  resolved theme is night; day mode keeps the plain `renderer.render` path so
+  daytime sharpness and MSAA stay untouched. The alien eye materials
+  (`enemyModels.js` shared material + `enemyBoss.js` boss eyes) moved from
+  0xff1a1a to HDR `new THREE.Color(3.5, 0.12, 0.12)` with `toneMapped:
+  false`, so only the eyes exceed the 1.05 threshold and emit a soft red
+  neon halo in the dark without blooming the bridge or sky.
+
 ## [1.3.5]
 - **Fix:** distant instanced alien eyes (image_uZOW1k.png) no longer drift
   or float after an alien dies or switches to the near SkinnedMesh pool —

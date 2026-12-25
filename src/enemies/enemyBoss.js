@@ -103,7 +103,7 @@ export const bossMethods = {
     // boss has no skeleton, so the eyes are manually placed primitives in a
     // group named 'alien-eyes' (found by EnemyManager.setNight). Materials
     // are per-build so _disposeBoss can free them like the rest.
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1a1a, toneMapped: false });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.5, 0.12, 0.12), toneMapped: false }); // v1.4.0: HDR red for the bloom pass
     const eyeGeo = new THREE.SphereGeometry(0.045, 8, 6);
     const eyes = new THREE.Group();
     eyes.name = 'alien-eyes';

@@ -9,6 +9,10 @@ import { GateManager } from './gates.js';
 import { EnemyManager, BarrelManager } from './enemies/index.js';
 import { buildLevelLayout } from './level.js';
 import { PadTrack } from './pads.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 // --- Renderer / scene / camera -------------------------------------------------
 document.title = `Bridge Crowd Shooter v${GAME_VERSION}`;
@@ -31,6 +35,22 @@ const camera = new THREE.PerspectiveCamera(
   500
 );
 camera.position.set(0, cam.height, SETTINGS.crowd.startZ + cam.distance);
+
+// --- Post-processing (v1.4.0: selective HDR bloom, night mode only) ------------
+// Only the alien eyes are pushed above the bloom threshold (HDR color 3.5,
+// toneMapped: false in enemyModels.js / enemyBoss.js), so the composer stays
+// a night-mode effect: day mode keeps the plain renderer path (sharp + MSAA).
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.65, // strength
+  0.45, // radius
+  1.05  // threshold — only HDR eye colors exceed it
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
+let isNight = false; // flipped by the ThemeManager callback; gates composer vs plain render
 
 // --- Lights --------------------------------------------------------------------
 const hemi = new THREE.HemisphereLight(0xbfe3ff, 0x3a5b3a, 0.9);
@@ -111,6 +131,7 @@ const theme = new ThemeManager((resolved, preset, mode) => {
   bridge.applyTheme(preset);
   // v1.3.2: use the RESOLVED theme, not the raw mode — 'system' resolving to
   // dark must fire setNight(true) on startup (mode === 'night' was false then).
+  isNight = resolved === 'night'; // v1.4.0: gates the bloom composer
   enemies.setNight(resolved === 'night'); // v1.3.0: glowing red alien eyes at night
   for (const [m, btn] of Object.entries(themeButtons)) {
     btn.classList.toggle('active', m === mode);
@@ -295,6 +316,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // --- Main loop ------------------------------------------------------------------------
@@ -368,7 +390,9 @@ function frame() {
   }
 
   refreshHud();
-  renderer.render(scene, camera);
+  // v1.4.0: bloom composer at night, untouched renderer path by day
+  if (isNight) composer.render();
+  else renderer.render(scene, camera);
 }
 
 frame();
