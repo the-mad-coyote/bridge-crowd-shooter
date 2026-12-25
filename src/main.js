@@ -69,12 +69,14 @@ const stageEl = document.getElementById('stage-count');
 const overlayBtn2El = document.getElementById('overlay-btn-2');
 const versionLabelEl = document.getElementById('version-label');
 const fpsEl = document.getElementById('fps-counter');
+const debugEl = document.getElementById('debug-indicator');
 
 // Subtle version tag in the HUD corner + start screen sub-line
 versionLabelEl.textContent = `v${GAME_VERSION}`;
 
 let state = 'start'; // 'start' | 'playing' | 'victory' | 'gameover'
 let paused = false; // P-key pause toggle (only meaningful while playing)
+let debugMode = false; // G-key developer debug mode (0 = spawn Super Soldier)
 let score = 0; // HUD score counter; zeroed by startStage(1, false)
 const pauseOverlayEl = document.getElementById('pause-overlay');
 
@@ -216,6 +218,15 @@ window.addEventListener('keydown', (e) => {
     // FPS counter toggle (top-left overlay, smoothed frame-rate readout)
     fpsVisible = !fpsVisible;
     fpsEl.classList.toggle('hidden', !fpsVisible);
+  } else if (e.code === 'KeyG') {
+    // Developer debug mode toggle (top-HUD indicator + number-key hooks)
+    debugMode = !debugMode;
+    debugEl.classList.toggle('hidden', !debugMode);
+  } else if (debugMode && e.code === 'Digit0') {
+    // Spawn a Super Soldier right in front of the squad (x = 0) for testing
+    if (state === 'playing') enemies.spawnDebugElite(0, crowd.center.z - 25);
+  } else if (debugMode && e.code.startsWith('Digit')) {
+    // Digits 1-9: reserved hooks for future debug enemy types (clean no-op)
   }
 });
 window.addEventListener('keyup', (e) => {

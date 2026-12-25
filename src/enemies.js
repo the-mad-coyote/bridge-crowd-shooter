@@ -11,6 +11,11 @@ const PICKUP_GEO = new THREE.OctahedronGeometry(0.42);
 const PICKUP_COLORS = { fireRate: 0xffd23f, spread: 0x7bed5a };
 const PICKUP_LABELS = { fireRate: 'RATE UP', spread: 'SPREAD' };
 
+// Instance slots reserved beyond the stage carpet for developer-debug-spawned
+// Super Soldiers (EnemyManager.spawnDebugElite, the `0` key in debug mode),
+// so on-demand elites can never overflow the instanced batches.
+const DEBUG_CAPACITY = 32;
+
 /**
  * Floating HP counter backed by a CanvasTexture. The canvas is only redrawn
  * when the value actually changes (never per frame).
@@ -357,6 +362,8 @@ export class EnemyManager {
     scene.add(this.group);
 
     this.enemies = [];
+    this._debugElites = []; // debug-spawned Super Soldiers (spawnDebugElite)
+    this._debugSlotBase = 0; // first reserved debug instance slot (set by _spawnAllEnemies)
     this.bodyInst = null;
     this.headInst = null;
     this._matrixDirty = false;
@@ -408,11 +415,13 @@ export class EnemyManager {
    * gates and barrels stay clear, and each wave keeps its tactical gaps
    * (Z breathing row every `gapEvery` rows + lateral corridor `gapStyle`).
    *
-   * Elite Super Soldiers (v1.1.1 pacing): at most ONE elite per wave (never
-   * a pair), only after `elite.firstEliteProgress` of the bridge length has
-   * been crossed, with a stage-scaled chance (~1 in 4 waves at stage 1).
-   * Regular enemies within `elite.clearanceRadius` (XZ) of the elite are
-   * dropped so nothing clips into the 3x body + riot shield.
+   * Elite Super Soldiers (v1.1.2 deterministic cadence): the bridge runs
+   * along -Z, so a wave's progress is |baseZ| / bridge length. Past
+   * `elite.firstEliteProgress`, every `elite.everyNWaves`-th eligible wave
+   * embeds AT MOST ONE elite (never a pair, never random) — a reliable
+   * cadence so every stage fields dozens of Super Soldiers. Regular enemies
+   * within `elite.clearanceRadius` (XZ) of the elite are dropped so nothing
+   * clips into the 3x body + riot shield.
    */
   _spawnAllEnemies() {
     const cfg = SETTINGS.enemies;
@@ -423,12 +432,10 @@ export class EnemyManager {
     const eliteCfg = cfg.elite;
     const eliteHp = Math.round(hp * eliteCfg.hpFactor);
     const bridgeLen = bridgeLengthForStage(this.layout.stage);
-    // Slightly higher elite frequency on higher stages, capped.
-    const eliteChance = Math.min(
-      eliteCfg.maxChance,
-      eliteCfg.chance + (this.layout.stage - 1) * eliteCfg.chancePerStage
-    );
     const clearanceSq = eliteCfg.clearanceRadius * eliteCfg.clearanceRadius;
+    // Deterministic elite cadence counter (v1.1.2): advanced only on waves
+    // past `firstEliteProgress`; an elite is embedded every `everyNWaves`.
+    let wavesSinceElite = 0;
 
     for (const wave of this.waves) {
       const baseZ = wave.triggerZ - cfg.waveLead;
@@ -453,18 +460,20 @@ export class EnemyManager {
       }
       // Embed at most ONE elite Super Soldier per wave (never a pair), and
       // only past the first quarter of the bridge so the player has time to
-      // collect +1 tiles and upgrades before facing one.
-      const progress = Math.abs(baseZ) / bridgeLen;
+      // collect +1 tiles and upgrades before facing one. v1.1.2: the cadence
+      // is deterministic (every `everyNWaves`-th eligible wave) instead of a
+      // per-wave RNG roll, so Super Soldiers reliably appear.
+      const progress = Math.abs(baseZ) / bridgeLen; // bridge runs along -Z
       let elite = null;
-      if (
-        waveEnemies.length > 0 &&
-        progress >= eliteCfg.firstEliteProgress &&
-        Math.random() < eliteChance
-      ) {
-        elite = waveEnemies.splice(Math.floor(Math.random() * waveEnemies.length), 1)[0];
-        elite.elite = true;
-        elite.hpLeft = eliteHp;
-        elite.hpMax = eliteHp;
+      if (waveEnemies.length > 0 && progress >= eliteCfg.firstEliteProgress) {
+        wavesSinceElite += 1;
+        if (wavesSinceElite >= eliteCfg.everyNWaves) {
+          wavesSinceElite = 0;
+          elite = waveEnemies.splice(Math.floor(Math.random() * waveEnemies.length), 1)[0];
+          elite.elite = true;
+          elite.hpLeft = eliteHp;
+          elite.hpMax = eliteHp;
+        }
       }
       // Clear personal space: drop regular enemies inside the elite's
       // clearance radius so they never clip into the 3x body + shield.
@@ -479,12 +488,64 @@ export class EnemyManager {
         e.index = this.enemies.length; // fixed slot in the instanced meshes
         this.enemies.push(e);
       }
+      // v1.1.2 fix: commit the spliced elite too. v1.1.1 dropped it here —
+      // `splice` removed it from `waveEnemies`, so `kept` never contained it
+      // and ZERO Super Soldiers ever spawned despite the gate firing.
+      if (elite) {
+        elite.index = this.enemies.length;
+        this.enemies.push(elite);
+      }
     }
+
+    // Reserve DEBUG_CAPACITY instance slots beyond the carpet for
+    // developer-debug spawns (spawnDebugElite); the instanced batches are
+    // sized from this base so the `0` key can never overflow them.
+    this._debugSlotBase = this.enemies.length;
+  }
+
+  /**
+   * Developer-debug spawn (debug mode `0` key): embed a single Super Soldier
+   * at (x, z) so the elite pipeline (3x body, riot shield, floating HP bar,
+   * wide hit radius, 3-soldier clash) can be tested instantly. Draws from
+   * the DEBUG_CAPACITY instance slots reserved beyond the carpet; when the
+   * reserve is exhausted the oldest debug elite is recycled. Returns the
+   * elite enemy record.
+   */
+  spawnDebugElite(x, z) {
+    const cfg = SETTINGS.enemies;
+    const eliteCfg = cfg.elite;
+    const hp = cfg.hp + (this.layout.stage - 1) * SETTINGS.stage.enemyHpPerStage;
+    const eliteHp = Math.round(hp * eliteCfg.hpFactor);
+
+    let index;
+    if (this._debugElites.length < DEBUG_CAPACITY) {
+      index = this._debugSlotBase + this._debugElites.length;
+    } else {
+      const oldest = this._debugElites.shift();
+      if (oldest.alive) this._removeEnemy(oldest);
+      index = oldest.index; // reuse the freed reserved slot
+    }
+
+    const e = {
+      x,
+      z,
+      rotY: 0, // faces +Z, toward the incoming squad
+      hpLeft: eliteHp,
+      hpMax: eliteHp,
+      alive: true,
+      index,
+      elite: true,
+    };
+    this.enemies.push(e);
+    this._debugElites.push(e);
+    this._writeEnemyMatrix(e);
+    return e;
   }
 
   /** Create the two instanced meshes (body + head) and write all matrices. */
   _createInstancedMeshes() {
-    const count = this.enemies.length;
+    // +DEBUG_CAPACITY reserved slots for debug-spawned Super Soldiers.
+    const count = this._debugSlotBase + DEBUG_CAPACITY;
     this.bodyInst = new THREE.InstancedMesh(ENEMY_BODY_GEO, ENEMY_BODY_MAT, count);
     this.headInst = new THREE.InstancedMesh(ENEMY_HEAD_GEO, ENEMY_HEAD_MAT, count);
     this.bodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -544,6 +605,7 @@ export class EnemyManager {
     this.alienBodyInst = null;
     this.alienHeadInst = null;
     this.enemies = [];
+    this._debugElites = []; // debug elites belonged to the cleared carpet
   }
 
   /** Write one enemy's body + head instance matrices (position + facing). */
@@ -616,7 +678,9 @@ export class EnemyManager {
   _createAlienInstancedMeshes() {
     if (!alienState.bodyGeo || !alienState.headGeo || !alienState.material) return;
     if (this.alienBodyInst) return; // already built for the current carpet
-    const count = this.enemies.length;
+    // Sized from the reserved debug base so debug-spawned elites always fit,
+    // even if enemies were culled before the far tier was first built.
+    const count = this._debugSlotBase + DEBUG_CAPACITY;
     this.alienBodyInst = new THREE.InstancedMesh(alienState.bodyGeo, alienState.material, count);
     this.alienHeadInst = new THREE.InstancedMesh(alienState.headGeo, alienState.material, count);
     this.alienBodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

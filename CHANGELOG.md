@@ -3,6 +3,24 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.2]
+- **Fix:** Super Soldiers actually spawn now. v1.1.1 spliced the chosen elite
+  out of its wave's formation but never committed it to the enemy list, so the
+  elite was silently dropped and ZERO Super Soldiers appeared even though the
+  spawn gate fired. The elite is now added to the horde with its instance slot.
+- **Change:** deterministic elite cadence replaces the per-wave RNG roll —
+  past `elite.firstEliteProgress` (25% of the bridge; the bridge runs along
+  -Z, so progress is |z| / bridge length), every `elite.everyNWaves` (3)rd
+  eligible wave embeds exactly one Super Soldier. The old `chance` /
+  `chancePerStage` / `maxChance` knobs are removed. At most one elite per
+  wave and the `clearanceRadius` personal-space cull are unchanged.
+- **Feature:** developer debug mode — press `G` to toggle (yellow top-HUD
+  indicator "DEV MODE (0: Spawn Super Soldier)"), then `0` spawns a Super
+  Soldier at x = 0, 25 units in front of the squad via the new
+  `EnemyManager.spawnDebugElite(x, z)` API (instance slots are reserved
+  beyond the carpet so debug spawns can never overflow the instanced
+  batches); `1`–`9` are reserved no-op hooks for future debug enemy types.
+
 ## [1.1.1]
 - **Fix:** Super Soldier shields are now proper riot shields — scaled up ~3.7x
   (`elite.shieldHeight` 1.05 → 3.85 world units) and repositioned to chest

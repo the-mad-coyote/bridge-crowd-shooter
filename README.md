@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.1.1 · Vite + vanilla ES modules + three.js
+**Version:** v1.1.2 · Vite + vanilla ES modules + three.js
 
 Cross the bridge, grow your squad with "+1" pads and gates, mow down the
 stationary enemy horde and defeat the stage boss. Your squad marches as
@@ -11,8 +11,9 @@ renders as animated 3D alien models all the way to the horizon (no LOD
 pop-in) via a two-tier LOD system — animated skinned clones near the
 squad, instanced alien batches far away — holding 120 FPS. The red
 instanced primitives are strictly a fallback if the model fails to load. Elite
-**Super Soldiers** — 3x shield brutes with a floating HP bar — appear
-occasionally (never in the first quarter of the bridge, at most one per wave). Clear a stage to carry your squad into a longer, harder
+**Super Soldiers** — 3x shield brutes with a floating HP bar — appear on a
+deterministic cadence: one every 3rd wave past the first quarter of the
+bridge (never in the first quarter, at most one per wave). Clear a stage to carry your squad into a longer, harder
 bridge.
 
 ## Run
@@ -32,6 +33,8 @@ npm run preview # preview the production build
 | `A` / `D` or `←` / `→` | Steer the squad left/right |
 | `P` | Pause / resume (while playing) |
 | `F` | Toggle the FPS counter (top-left overlay) |
+| `G` | Toggle developer debug mode (top-HUD indicator) |
+| `0` (debug mode) | Spawn a Super Soldier in front of the squad |
 | Overlay button | Start · Next Stage · Restart Run |
 
 Shooting is fully automatic — soldiers fire forward on a round-robin cadence.
