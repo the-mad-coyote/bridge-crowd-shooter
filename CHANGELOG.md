@@ -3,6 +3,27 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.3]
+- **Fix:** Super Soldier riot shields are halved (`elite.shieldHeight` 3.85 →
+  1.925 world units) and re-anchored. The shield glb's origin sits at its
+  bottom edge, so v1.1.1's chest-height placement actually spanned y 2.0 → 5.9
+  — towering over the 3x head and covering the face. The shield is now centered
+  on the torso (origin dropped by half the scaled geometry height, pulled in to
+  z 0.85) and covers the chest without blocking the head.
+- **Fix:** no more "ghost soldier" on top of the player at run start. three.js
+  initializes every `InstancedMesh` instance matrix to the identity, so the 32
+  instance slots reserved beyond the carpet for debug spawns (`DEBUG_CAPACITY`,
+  `_debugSlotBase`) rendered full-size alien models stacked at the world origin
+  until `spawnDebugElite` claimed them. Both instanced batches (primitive +
+  alien) now zero the reserved slots at creation (scale-0 matrices, the same
+  trick `_hideEnemy` uses), covering init, `reset()` and `rebuild()`.
+- **Change:** Super Soldiers are 3x tougher — `elite.hpFactor` 3 → 9 (9x base
+  HP; a stage-1 elite now takes 45 bullets instead of 15).
+- **Change:** strict start safe zone — `enemies.startSafeRadius` (30): no
+  carpet enemy may spawn within 30 Z units of the player's start position
+  (`crowd.startZ`), enforced in `_spawnAllEnemies()` as defense in depth (the
+  carpet already started at z −60).
+
 ## [1.1.2]
 - **Fix:** Super Soldiers actually spawn now. v1.1.1 spliced the chosen elite
   out of its wave's formation but never committed it to the enemy list, so the

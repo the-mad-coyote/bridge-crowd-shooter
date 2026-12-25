@@ -437,12 +437,17 @@ export class EnemyManager {
     // past `firstEliteProgress`; an elite is embedded every `everyNWaves`.
     let wavesSinceElite = 0;
 
+    // v1.1.3: strict start safe zone — no enemy may spawn within
+    // `startSafeRadius` (Z) of the player's start position.
+    const safeRadius = cfg.startSafeRadius;
+    const playerStartZ = SETTINGS.crowd.startZ;
     for (const wave of this.waves) {
       const baseZ = wave.triggerZ - cfg.waveLead;
       const waveEnemies = []; // this wave's formation slots (committed below)
       for (let r = 0; r < wave.rows; r++) {
         if (wave.gapEvery > 0 && r % wave.gapEvery === wave.gapEvery - 1) continue;
         const z = baseZ - r * f.rowSpacing;
+        if (Math.abs(z - playerStartZ) < safeRadius) continue; // v1.1.3 safe zone
         const inDivider = this._inDividerSection(z);
         for (let x = carpet.xMin; x <= carpet.xMax + 0.001; x += f.colSpacing) {
           if (inDivider && Math.abs(x) < dividerKeepOut) continue;
@@ -551,6 +556,11 @@ export class EnemyManager {
     this.bodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.headInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (const e of this.enemies) this._writeEnemyMatrix(e);
+    // v1.1.3: three.js initializes every instance matrix to the identity, so
+    // the reserved debug slots would render full-size enemies stacked at the
+    // origin — a "ghost soldier" on top of the player at run start. Zero them.
+    this._zeroReservedSlots(this.bodyInst);
+    this._zeroReservedSlots(this.headInst);
     // Whole-horde bounding spheres keep frustum culling correct for the
     // instanced meshes (geometry bounding spheres would sit at the origin).
     this.bodyInst.computeBoundingSphere();
@@ -675,6 +685,24 @@ export class EnemyManager {
    * enemy's matrix. Real 3D aliens in 2 draw calls for the whole distant
    * carpet. No-op while the .glb is still loading or if it failed.
    */
+  /**
+   * Zero the instance matrices of the reserved debug slots (v1.1.3).
+   *
+   * three.js initializes EVERY InstancedMesh matrix to the identity, so the
+   * DEBUG_CAPACITY slots reserved beyond the carpet — never written until
+   * `spawnDebugElite` claims one — would render full-size enemy models
+   * stacked at the world origin: a "ghost soldier" sitting on top of the
+   * player at run start (and after every reset/rebuild). Writing scale-0
+   * matrices (the same trick `_hideEnemy` uses) keeps them invisible.
+   */
+  _zeroReservedSlots(inst) {
+    if (!inst) return;
+    _mat4.compose(_vPos.set(0, 0, 0), _quat.identity(), _vZero);
+    for (let i = this._debugSlotBase; i < inst.count; i++) {
+      inst.setMatrixAt(i, _mat4);
+    }
+  }
+
   _createAlienInstancedMeshes() {
     if (!alienState.bodyGeo || !alienState.headGeo || !alienState.material) return;
     if (this.alienBodyInst) return; // already built for the current carpet
@@ -686,6 +714,8 @@ export class EnemyManager {
     this.alienBodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.alienHeadInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (const e of this.enemies) this._writeAlienMatrix(e);
+    this._zeroReservedSlots(this.alienBodyInst); // v1.1.3: hide reserved debug slots
+    this._zeroReservedSlots(this.alienHeadInst);
     // Whole-horde bounding spheres keep frustum culling correct.
     this.alienBodyInst.computeBoundingSphere();
     this.alienHeadInst.computeBoundingSphere();
@@ -835,11 +865,16 @@ export class EnemyManager {
     const shield = shieldState.template.clone(true); // shares geometry/material
     const box = new THREE.Box3().setFromObject(shieldState.template);
     const s = eliteCfg.shieldHeight / Math.max(box.max.y - box.min.y, 1e-4);
-    // Wrap-space placement (v1.1.1): a chest-height riot shield held out in
-    // front of the 3x torso, facing the squad (+Z) — centered on the torso
-    // (0.5x body height) instead of the old face-height slab at 0.38x.
+    // Wrap-space placement (v1.1.3): the shield glb's origin sits at its
+    // BOTTOM edge, so the v1.1.1 placement (origin at chest height) towered
+    // over the 3x head — the slab spanned y 2.0 → 5.9 on a 4.05-tall body.
+    // Center the (halved) shield on the torso instead: drop the origin by
+    // half the scaled geometry height and pull it slightly closer to the
+    // body (z 1.0 → 0.85), facing the squad (+Z).
+    const torsoY = SETTINGS.enemies.model.height * eliteCfg.scale * 0.5;
+    const originDrop = ((box.max.y + box.min.y) / 2) * s; // geometry center above the glb origin
     const desired = new THREE.Matrix4().compose(
-      new THREE.Vector3(0, SETTINGS.enemies.model.height * eliteCfg.scale * 0.5, 1.0),
+      new THREE.Vector3(0, torsoY - originDrop, 0.85),
       new THREE.Quaternion(),
       new THREE.Vector3(s, s, s)
     );
