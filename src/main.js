@@ -109,7 +109,9 @@ const theme = new ThemeManager((resolved, preset, mode) => {
   fill.intensity = preset.fill.intensity;
   fill.distance = preset.fill.distance;
   bridge.applyTheme(preset);
-  enemies.setNight(mode === 'night'); // v1.3.0: glowing red alien eyes at night
+  // v1.3.2: use the RESOLVED theme, not the raw mode — 'system' resolving to
+  // dark must fire setNight(true) on startup (mode === 'night' was false then).
+  enemies.setNight(resolved === 'night'); // v1.3.0: glowing red alien eyes at night
   for (const [m, btn] of Object.entries(themeButtons)) {
     btn.classList.toggle('active', m === mode);
   }

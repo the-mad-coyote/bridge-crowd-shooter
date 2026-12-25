@@ -10,3 +10,9 @@
 - Read only the top ~15 lines of `CHANGELOG.md`; never load it fully.
 - Keep thinking concise; prefer short plans and direct edits.
 - Verify with `npm run build` before committing.
+
+## Strict Token & Execution Discipline
+- **NEVER read or search inside `node_modules/` or `dist/`** — use standard Three.js API knowledge directly.
+- **NEVER create temporary diagnostic/inspection scripts** (no `.mjs` or `.js` test scripts in the repo root or `/tmp`). Verify changes solely via `npm run build`.
+- **NEVER launch a headless browser or take screenshots** unless explicitly asked in the prompt.
+- **Act immediately on the first identified root cause:** Once you find the bug in `src/`, edit the code right away instead of over-analyzing internals. Keep `<think>` blocks to 1–3 short sentences.

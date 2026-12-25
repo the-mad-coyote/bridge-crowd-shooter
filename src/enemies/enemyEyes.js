@@ -59,31 +59,33 @@ export function extractAlienEyes(headMesh) {
 }
 
 /**
- * Attach the glowing red eye overlay to a cloned alien body. The eye mesh
- * is parented to the clone's own 'head' bone with a matrix derived from the
- * clone's own bind-pose world matrices (head-mesh node → head bone), so it
- * rides the head animation and the clone's scale for free. Returns the eye
- * mesh (name 'alien-eyes'), or null when the bone/mesh is missing.
+ * Attach the glowing red eye overlay to a cloned alien body. v1.3.2: the eye
+ * mesh is parented directly to the cloned alien ROOT group (not the 'head'
+ * bone — parenting to the bone applied the head-bone transform on top of the
+ * head-mesh→bone relation matrix, duplicating the +0.52 Y offset). The matrix
+ * is derived from the clone's own bind-pose world matrices (root → head-mesh
+ * node), so the overlay keeps the clone's scale/position. The shared material
+ * is forced to THREE.DoubleSide so the flat fans are visible from both sides.
+ * Returns the eye mesh (name 'alien-eyes'), or null when the mesh is missing.
  */
 export function attachAlienEyes(body, eyeGeo, eyeMat, visible = true) {
   if (!eyeGeo || !eyeMat) return null;
-  let headBone = null;
   let headMesh = null;
   body.traverse((o) => {
-    if (!headBone && o.name === 'head') headBone = o;
     if (!headMesh && o.name === 'head-mesh') headMesh = o;
   });
-  if (!headBone || !headMesh) return null;
+  if (!headMesh) return null;
   body.updateMatrixWorld(true);
   const rel = new THREE.Matrix4()
-    .copy(headBone.matrixWorld)
+    .copy(body.matrixWorld)
     .invert()
     .multiply(headMesh.matrixWorld);
+  eyeMat.side = THREE.DoubleSide;
   const eyes = new THREE.Mesh(eyeGeo, eyeMat);
   eyes.name = 'alien-eyes';
   eyes.visible = visible;
   eyes.matrixAutoUpdate = false;
   eyes.matrix.copy(rel);
-  headBone.add(eyes);
+  body.add(eyes);
   return eyes;
 }

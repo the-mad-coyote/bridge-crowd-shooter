@@ -3,6 +3,19 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.3.2]
+- **Fix:** alien eye sync in system dark mode — the ThemeManager callback in
+  `src/main.js` checked `mode === 'night'`, which is false when the default
+  `'system'` mode resolves to dark, so `setNight(true)` never fired on
+  startup. It now checks the resolved theme (`resolved === 'night'`), so the
+  glowing red eyes light up immediately in dark OS mode.
+- **Fix:** the `'alien-eyes'` overlay is now attached directly to the cloned
+  alien root group instead of the `'head'` bone — parenting to the bone
+  applied the head-bone transform on top of the head-mesh→bone relation
+  matrix, duplicating the +0.52 Y offset. The shared eye material is forced
+  to `THREE.DoubleSide` so the flat fans render from both sides.
+- **Chore:** removed the leftover `inspect-glb.mjs` inspection script.
+
 ## [1.3.1]
 - **Fix:** alien eyes now actually glow red in night mode — `src/enemies/
   enemyEyes.js` walked the raw position buffer of `head-mesh` as if it were
