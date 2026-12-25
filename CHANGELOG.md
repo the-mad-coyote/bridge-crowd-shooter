@@ -3,6 +3,13 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.3.3]
+- **Fix:** slight eye drift during the head idle animation — the near-tier
+  eye overlay is now extracted with its `skinIndex`/`skinWeight` vertex
+  attributes and instantiated as a `THREE.SkinnedMesh` bound to
+  `headMesh.skeleton` with `headMesh.bindMatrix`, so the glowing red eyes
+  follow the head bone's idle sway with zero drift.
+
 ## [1.3.2]
 - **Fix:** alien eye sync in system dark mode — the ThemeManager callback in
   `src/main.js` checked `mode === 'night'`, which is false when the default

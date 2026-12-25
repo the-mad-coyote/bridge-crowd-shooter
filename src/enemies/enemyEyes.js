@@ -28,9 +28,13 @@ const EYE_LIFT = 0.004; // nudge off the face surface — no z-fighting/occlusio
 export function extractAlienEyes(headMesh) {
   const pos = headMesh.geometry.getAttribute('position');
   if (!pos || pos.count === 0) return null;
+  const skinIndex = headMesh.geometry.getAttribute('skinIndex');
+  const skinWeight = headMesh.geometry.getAttribute('skinWeight');
   const index = headMesh.geometry.getIndex();
   const triCount = index ? index.count / 3 : pos.count / 3;
   const verts = [];
+  const sIdx = [];
+  const sWgt = [];
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const c = new THREE.Vector3();
@@ -45,7 +49,23 @@ export function extractAlienEyes(headMesh) {
     a.fromBufferAttribute(pos, ia);
     b.fromBufferAttribute(pos, ib);
     c.fromBufferAttribute(pos, ic);
-    if (inEye(a) && inEye(b) && inEye(c)) verts.push(a.clone(), b.clone(), c.clone());
+    if (inEye(a) && inEye(b) && inEye(c)) {
+      verts.push(a.clone(), b.clone(), c.clone());
+      for (const vi of [ia, ib, ic]) {
+        if (skinIndex) {
+          sIdx.push(
+            skinIndex.getX(vi), skinIndex.getY(vi),
+            skinIndex.getZ(vi), skinIndex.getW(vi)
+          );
+        }
+        if (skinWeight) {
+          sWgt.push(
+            skinWeight.getX(vi), skinWeight.getY(vi),
+            skinWeight.getZ(vi), skinWeight.getW(vi)
+          );
+        }
+      }
+    }
   }
   if (verts.length === 0) return null;
   const geo = new THREE.BufferGeometry();
@@ -54,6 +74,10 @@ export function extractAlienEyes(headMesh) {
     new THREE.Float32BufferAttribute(
       verts.flatMap((v) => [v.x, v.y, v.z + EYE_LIFT]), 3)
   );
+  // v1.3.3: carry the skin attributes so the overlay can be skinned to the
+  // head bone and follow its idle sway with zero drift.
+  if (skinIndex) geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(sIdx, 4));
+  if (skinWeight) geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sWgt, 4));
   geo.computeBoundingSphere();
   return geo;
 }
@@ -81,7 +105,14 @@ export function attachAlienEyes(body, eyeGeo, eyeMat, visible = true) {
     .invert()
     .multiply(headMesh.matrixWorld);
   eyeMat.side = THREE.DoubleSide;
-  const eyes = new THREE.Mesh(eyeGeo, eyeMat);
+  // v1.3.3: bind the overlay as a SkinnedMesh to the head mesh's skeleton so
+  // the glowing red eyes follow the head bone's idle sway with zero drift.
+  const eyes = headMesh.isSkinnedMesh
+    ? new THREE.SkinnedMesh(eyeGeo, eyeMat)
+    : new THREE.Mesh(eyeGeo, eyeMat);
+  if (headMesh.isSkinnedMesh && headMesh.skeleton) {
+    eyes.bind(headMesh.skeleton, headMesh.bindMatrix);
+  }
   eyes.name = 'alien-eyes';
   eyes.visible = visible;
   eyes.matrixAutoUpdate = false;
