@@ -78,16 +78,24 @@ export const alienMethods = {
       this.alienEyeInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.alienEyeInst.visible = this._eyesNight;
     }
+    // v1.4.2: additive halo glow batch (shares the eye batch matrices).
+    if (alienState.eyeGlowGeoFar && alienState.eyeGlowMat) {
+      this.alienEyeGlowInst = new THREE.InstancedMesh(alienState.eyeGlowGeoFar, alienState.eyeGlowMat, count);
+      this.alienEyeGlowInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.alienEyeGlowInst.visible = this._eyesNight;
+    }
     for (const e of this.enemies) this._writeAlienMatrix(e);
     this._zeroReservedSlots(this.alienBodyInst); // v1.1.3: hide reserved debug slots
     this._zeroReservedSlots(this.alienHeadInst);
     this._zeroReservedSlots(this.alienEyeInst);
+    this._zeroReservedSlots(this.alienEyeGlowInst);
     // Whole-horde bounding spheres keep frustum culling correct.
     this.alienBodyInst.computeBoundingSphere();
     this.alienHeadInst.computeBoundingSphere();
     this.group.add(this.alienBodyInst);
     this.group.add(this.alienHeadInst);
     if (this.alienEyeInst) this.group.add(this.alienEyeInst);
+    if (this.alienEyeGlowInst) this.group.add(this.alienEyeGlowInst);
   },
 
   /**
@@ -106,6 +114,7 @@ export const alienMethods = {
     this.alienBodyInst.setMatrixAt(e.index, _mat4);
     this.alienHeadInst.setMatrixAt(e.index, _mat4);
     if (this.alienEyeInst) this.alienEyeInst.setMatrixAt(e.index, _mat4);
+    if (this.alienEyeGlowInst) this.alienEyeGlowInst.setMatrixAt(e.index, _mat4);
     this._matrixDirty = true;
   },
 
@@ -125,11 +134,14 @@ export const alienMethods = {
   _syncAlienEyeInstances() {
     if (!this.alienEyeInst || !this.alienBodyInst) return;
     this.alienEyeInst.count = this.alienBodyInst.count;
+    if (this.alienEyeGlowInst) this.alienEyeGlowInst.count = this.alienBodyInst.count;
     for (let i = 0; i < this.alienBodyInst.count; i++) {
       this.alienBodyInst.getMatrixAt(i, _mat4);
       this.alienEyeInst.setMatrixAt(i, _mat4);
+      if (this.alienEyeGlowInst) this.alienEyeGlowInst.setMatrixAt(i, _mat4);
     }
     this.alienEyeInst.instanceMatrix.needsUpdate = true;
+    if (this.alienEyeGlowInst) this.alienEyeGlowInst.instanceMatrix.needsUpdate = true;
   },
 
   /**

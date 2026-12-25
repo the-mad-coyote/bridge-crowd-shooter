@@ -30,14 +30,18 @@ Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run de
   (`model.poolSize` 120 within `nearRange` 125, idle/walk mixers); FAR = baked
   instanced body+head batches (`DynamicDrawUsage`, `_matrixDirty` flush).
   Red primitives are the glb-failure fallback.
-- **Glowing red eyes (v1.3.0):** `enemyEyes.js` extracts the 18 baked eye-fan
-  triangles (EYE_Z 0.1596 ±0.002, y 0.45–0.545) into `eyeGeo`;
+- **Glowing red eyes (v1.3.0, v1.4.2 glow):** `enemyEyes.js` extracts the 18
+  baked eye-fan triangles (EYE_Z 0.1596 ±0.002, y 0.45–0.545) into `eyeGeo`;
   `attachAlienEyes(body, geo, mat, visible)` parents an untonemapped
-  `MeshBasicMaterial` (0xff1a1a) overlay named `alien-eyes` to the clone's head
-  bone (+0.0015 Z lift). FAR tier: third batch `alienEyeInst` sharing the head
-  matrices. Boss (no skeleton): two sphere meshes. `EnemyManager.setNight()`
-  (ThemeManager callback in `main.js`) toggles the batch + every overlay;
-  `_eyesNight` is cached so later-built views start correct.
+  `MeshBasicMaterial` (0xff1e1e) overlay named `alien-eyes` to the clone, with
+  an `alien-eyes-glow` additive halo child (shared radial-gradient
+  `CanvasTexture`, `enemies.nightEyeGlowOpacity/Scale`). FAR tier: `alienEyeInst`
+  + `alienEyeGlowInst` batches sharing the head matrices. Boss (no skeleton):
+  two sphere meshes + per-build glow planes. `EnemyManager.setNight()`
+  (ThemeManager callback in `main.js`) toggles the batches + every overlay;
+  `_eyesNight` is cached so later-built views start correct. v1.4.2 removed
+  the `UnrealBloomPass` composer chain — night mode renders through the plain
+  `renderer.render` path like day.
 - Elites: at most one per wave past progress 0.25, every 3rd wave; 3x animated
   clone + shield (`arm-left`) + 3x sword (`arm-right`, v1.2.0 two-strike melee).
 - Boss variants per stage (brute / twin-turret / mega); `_disposeBoss` frees

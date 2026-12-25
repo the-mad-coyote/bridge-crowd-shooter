@@ -3,6 +3,26 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.4.2]
+- **Perf:** replaced the GPU-heavy `UnrealBloomPass` night-mode post-processing
+  chain with a lightweight additive halo glow on the alien eyes. `src/main.js`
+  no longer builds an `EffectComposer`/`RenderPass`/`UnrealBloomPass`/
+  `OutputPass` and renders with a plain `renderer.render(scene, camera)` for
+  both day and night — no more fan-spinning at 120 FPS and no harsh threshold
+  snap. `src/enemies/enemyEyes.js` now exports a shared radial-gradient
+  `CanvasTexture` halo (`makeEyeGlowMaterial` / `getEyeGlowMaterial`, additive
+  blending, `depthWrite: false`, `toneMapped: false`) plus a shared halo plane
+  sized from the eye-band bounding box; `attachAlienEyes` parents a
+  `alien-eyes-glow` child mesh to the eye overlay so the existing `setNight()`
+  traverse toggles it automatically. FAR tier: new `alienEyeGlowInst`
+  InstancedMesh sharing the eye instance matrices (synced in
+  `_writeAlienMatrix`/`_syncAlienEyeInstances`, hidden in `_hideEnemy`,
+  disposed with the batch). Boss: per-build additive glow planes so
+  `_disposeBoss` frees them. Eye materials revert from HDR
+  `Color(4.6/4.0, 0.08, 0.08)` to plain `0xff1e1e` (`toneMapped: false`).
+  New settings `enemies.nightEyeGlowOpacity` (0.55) and
+  `enemies.nightEyeGlowScale` (2.5).
+
 ## [1.4.1]
 - **Fix:** night-mode eye bloom never actually glowed — the default
   `EffectComposer` render target is `UnsignedByteType`, which clamps HDR

@@ -9,6 +9,7 @@
 // enemyModels import) so the loaders can pass geometry/material explicitly
 // — no import cycles.
 import * as THREE from 'three';
+import { SETTINGS } from '../settings.js';
 
 const EYE_Z = 0.1596;
 const EYE_Z_TOL = 0.002;
@@ -17,6 +18,77 @@ const EYE_X_MAX = 0.11;
 const EYE_Y_MIN = 0.45;
 const EYE_Y_MAX = 0.545;
 const EYE_LIFT = 0.0002; // v1.3.4: flush against the face plane — polygonOffset (see enemyModels.js eyeMat) prevents z-fighting without parallax shift at angled views
+
+// --- v1.4.2: additive halo glow (replaces the removed UnrealBloomPass) ----------
+// One shared radial-gradient CanvasTexture (white center → transparent edge,
+// tinted red by the material color) and one shared additive material for every
+// alien eye halo. The boss builds its own material per spawn so `_disposeBoss`
+// can free it without touching this shared instance (the texture is shared and
+// never disposed).
+let _glowTexture = null;
+let _glowMaterial = null;
+
+function getGlowTexture() {
+  if (_glowTexture) return _glowTexture;
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(
+    size / 2, size / 2, 0,
+    size / 2, size / 2, size / 2
+  );
+  g.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  g.addColorStop(0.35, 'rgba(255, 255, 255, 0.5)');
+  g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  _glowTexture = new THREE.CanvasTexture(canvas);
+  return _glowTexture;
+}
+
+/** Fresh additive halo material (soft red center, no depth write). */
+export function makeEyeGlowMaterial() {
+  return new THREE.MeshBasicMaterial({
+    map: getGlowTexture(),
+    color: 0xff1e1e,
+    transparent: true,
+    opacity: SETTINGS.enemies.nightEyeGlowOpacity,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    toneMapped: false,
+  });
+}
+
+/** Shared halo material for the alien tiers (near pool + far instanced batch). */
+export function getEyeGlowMaterial() {
+  if (!_glowMaterial) _glowMaterial = makeEyeGlowMaterial();
+  return _glowMaterial;
+}
+
+// Shared halo plane for the near-tier overlays: every pool clone and elite
+// uses the same eyeGeo, so one geometry (sized from its bounding box and
+// scaled by nightEyeGlowScale) serves them all.
+let _glowGeometry = null;
+
+function getGlowGeometry(eyeGeo) {
+  if (_glowGeometry) return _glowGeometry;
+  eyeGeo.computeBoundingBox();
+  const bb = eyeGeo.boundingBox;
+  const s = SETTINGS.enemies.nightEyeGlowScale;
+  const w = (bb.max.x - bb.min.x) * s;
+  const h = (bb.max.y - bb.min.y) * s;
+  _glowGeometry = new THREE.PlaneGeometry(w, h);
+  // Center on the eye band, slightly in front of the polygons so the halo
+  // never z-fights with the eye overlay.
+  _glowGeometry.translate(
+    (bb.min.x + bb.max.x) / 2,
+    (bb.min.y + bb.max.y) / 2,
+    bb.max.z + 0.004
+  );
+  return _glowGeometry;
+}
 
 /**
  * Extract the baked eye-fan triangles from head-mesh into a standalone
@@ -118,5 +190,15 @@ export function attachAlienEyes(body, eyeGeo, eyeMat, visible = true) {
   eyes.matrixAutoUpdate = false;
   eyes.matrix.copy(rel);
   body.add(eyes);
+
+  // v1.4.2: soft additive halo in front of the eye polygons. It rides as a
+  // child of the eye overlay, so the existing setNight() traverse over
+  // 'alien-eyes' toggles it together with the eyes.
+  const glow = new THREE.Mesh(getGlowGeometry(eyeGeo), getEyeGlowMaterial());
+  glow.name = 'alien-eyes-glow';
+  glow.visible = visible;
+  glow.frustumCulled = false;
+  eyes.add(glow);
+
   return eyes;
 }

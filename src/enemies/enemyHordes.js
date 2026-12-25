@@ -57,6 +57,7 @@ export class EnemyManager {
     this.alienBodyInst = null;
     this.alienHeadInst = null;
     this.alienEyeInst = null; // v1.3.0: far-tier glowing eye batch
+    this.alienEyeGlowInst = null; // v1.4.2: far-tier additive halo glow batch
     this._eyesNight = false; // v1.3.0: night-mode eye visibility (setNight)
     this.pool = []; // near-tier slots: { wrap, body, mixer, enemy }
     this._assignBuf = []; // scratch list for near-tier assignment (no per-frame alloc)
@@ -97,6 +98,7 @@ export class EnemyManager {
   setNight(isNight) {
     this._eyesNight = !!isNight;
     if (this.alienEyeInst) this.alienEyeInst.visible = this._eyesNight;
+    if (this.alienEyeGlowInst) this.alienEyeGlowInst.visible = this._eyesNight;
     this.modelGroup.traverse((obj) => {
       if (obj.name === 'alien-eyes') obj.visible = this._eyesNight;
     });

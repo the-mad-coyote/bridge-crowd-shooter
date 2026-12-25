@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SETTINGS } from '../settings.js';
 import { makeHpLabel } from './barrels.js';
 import { ENEMY_BODY_GEO, ENEMY_HEAD_GEO, ENEMY_SPIKE_GEO } from './enemyModels.js';
+import { makeEyeGlowMaterial } from './enemyEyes.js';
 
 export const bossMethods = {
   /**
@@ -103,8 +104,12 @@ export const bossMethods = {
     // boss has no skeleton, so the eyes are manually placed primitives in a
     // group named 'alien-eyes' (found by EnemyManager.setNight). Materials
     // are per-build so _disposeBoss can free them like the rest.
-    const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.0, 0.08, 0.08), toneMapped: false }); // v1.4.1: HDR red for the bloom pass
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1e1e, toneMapped: false }); // v1.4.2: plain vivid red (bloom pass removed)
     const eyeGeo = new THREE.SphereGeometry(0.045, 8, 6);
+    // v1.4.2: additive halo glow planes in front of each eye. Per-build
+    // material so _disposeBoss frees it; the shared glow texture stays alive.
+    const glowMat = makeEyeGlowMaterial();
+    const glowGeo = new THREE.PlaneGeometry(0.09 * SETTINGS.enemies.nightEyeGlowScale, 0.09 * SETTINGS.enemies.nightEyeGlowScale);
     const eyes = new THREE.Group();
     eyes.name = 'alien-eyes';
     eyes.visible = this._eyesNight;
@@ -112,13 +117,18 @@ export const bossMethods = {
       const eye = new THREE.Mesh(eyeGeo, eyeMat);
       eye.position.set(x, 1.22, 0.185); // front of the head sphere (r = 0.2 @ y 1.18)
       eyes.add(eye);
+      const glow = new THREE.Mesh(glowGeo, glowMat);
+      glow.name = 'alien-eyes-glow';
+      glow.position.set(x, 1.22, 0.2); // just in front of the eye sphere
+      eyes.add(glow);
     }
     g.add(eyes);
 
     g.scale.setScalar(scale);
     g.position.set(0, 0, this.layout.bossZ);
     g.traverse((o) => {
-      if (o.isMesh) o.castShadow = true; // boss materials are per-build, safe
+      // The additive halo must not cast shadows (transparent, depthWrite off).
+      if (o.isMesh && o.name !== 'alien-eyes-glow') o.castShadow = true; // boss materials are per-build, safe
     });
     this.group.add(g);
 

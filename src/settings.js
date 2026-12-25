@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.4.1';
+export const GAME_VERSION = '1.4.2';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -172,6 +172,12 @@ export const SETTINGS = {
     // is left empty (Z breathing gap), and each wave's lateral corridor
     // (`styles` cycled per wave) cuts through all of its rows.
     gaps: { everyRows: 4, width: 1.7, styles: ['left', 'center', 'right'] },
+    // v1.4.2: night-mode alien-eye halo glow. The heavy UnrealBloomPass was
+    // removed; eyes now carry a soft additive radial-gradient halo instead.
+    // `nightEyeGlowOpacity` scales the halo alpha, `nightEyeGlowScale` the
+    // halo plane size relative to the eye polygon's bounding box.
+    nightEyeGlowOpacity: 0.55,
+    nightEyeGlowScale: 2.5,
     // Elite Super Soldiers (v1.1.0, re-tuned v1.1.1, deterministic v1.1.2,
     // re-armored v1.1.3, shielded v1.1.4): the bridge runs along -Z, so a
     // wave's progress is |z| / bridge length. Past `firstEliteProgress`, every

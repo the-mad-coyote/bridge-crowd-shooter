@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { SETTINGS } from '../settings.js';
-import { extractAlienEyes } from './enemyEyes.js';
+import { extractAlienEyes, getEyeGlowMaterial } from './enemyEyes.js';
 // Instance slots reserved beyond the stage carpet for developer-debug-spawned
 // Super Soldiers (EnemyManager.spawnDebugElite, the `0` key in debug mode),
 // so on-demand elites can never overflow the instanced batches.
@@ -47,6 +47,9 @@ const alienState = {
   eyeGeo: null,
   eyeGeoFar: null,
   eyeMat: null,
+  // v1.4.2: additive halo glow replacing the removed UnrealBloomPass.
+  eyeGlowGeoFar: null,
+  eyeGlowMat: null,
 };
 
 /** Find a skinned mesh by name inside the loaded template. */
@@ -106,8 +109,9 @@ const alienReady = new Promise((resolve) => {
             alienState.scale, alienState.scale, alienState.scale);
           alienState.eyeGeoFar.translate(0, alienState.baseY, 0);
           alienState.eyeMat = new THREE.MeshBasicMaterial({
-            // v1.4.1: HDR red (> 1.05 bloom threshold) so only the eyes glow
-            color: new THREE.Color(4.0, 0.08, 0.08),
+            // v1.4.2: plain vivid red — the bloom pass is gone, the additive
+            // halo glow (enemyEyes.js) provides the glow.
+            color: 0xff1e1e,
             toneMapped: false, // keep the glow vivid, unaffected by tonemapping
             // v1.3.4: render the eyes cleanly on top of the face plane with
             // zero z-fighting and zero parallax shift at any viewing angle.
@@ -115,6 +119,25 @@ const alienReady = new Promise((resolve) => {
             polygonOffsetFactor: -2,
             polygonOffsetUnits: -2,
           });
+          // v1.4.2: far-tier halo glow — a plane sized from the eye band
+          // bbox, baked into the far-tier batch frame exactly like eyeGeoFar.
+          alienState.eyeGeo.computeBoundingBox();
+          const ebb = alienState.eyeGeo.boundingBox;
+          const gs = SETTINGS.enemies.nightEyeGlowScale;
+          alienState.eyeGlowGeoFar = new THREE.PlaneGeometry(
+            (ebb.max.x - ebb.min.x) * gs,
+            (ebb.max.y - ebb.min.y) * gs
+          );
+          alienState.eyeGlowGeoFar.translate(
+            (ebb.min.x + ebb.max.x) / 2,
+            (ebb.min.y + ebb.max.y) / 2,
+            ebb.max.z + 0.004
+          );
+          alienState.eyeGlowGeoFar.applyMatrix4(headMesh.matrixWorld);
+          alienState.eyeGlowGeoFar.scale(
+            alienState.scale, alienState.scale, alienState.scale);
+          alienState.eyeGlowGeoFar.translate(0, alienState.baseY, 0);
+          alienState.eyeGlowMat = getEyeGlowMaterial();
         }
       }
       resolve();
