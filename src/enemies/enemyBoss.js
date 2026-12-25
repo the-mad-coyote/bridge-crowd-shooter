@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { SETTINGS } from '../settings.js';
 import { makeHpLabel } from './barrels.js';
+import { ENEMY_BODY_GEO, ENEMY_HEAD_GEO, ENEMY_SPIKE_GEO } from './enemyModels.js';
 
 export const bossMethods = {
   /**

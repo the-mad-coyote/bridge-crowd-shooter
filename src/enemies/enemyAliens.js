@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SETTINGS } from '../settings.js';
-import { alienState, _mat4, _quat, _euler, _vPos, _vScale, _vZero } from './enemyModels.js';
+import { DEBUG_CAPACITY, alienState, _mat4, _quat, _euler, _vPos, _vScale, _vZero } from './enemyModels.js';
 
 export const alienMethods = {
 

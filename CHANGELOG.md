@@ -3,6 +3,15 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.6]
+- **Fix:** missing imports left over from the v1.1.5 `enemies.js` split caused
+  two startup `ReferenceError`s in the browser console: `ENEMY_BODY_GEO` (plus
+  `ENEMY_HEAD_GEO` / `ENEMY_SPIKE_GEO`) was used in `enemyBoss.js` without being
+  imported, breaking `_buildBoss()`; `DEBUG_CAPACITY` was used in
+  `enemyAliens.js` without being imported, breaking `_createAlienInstancedMeshes()`
+  (the far-tier alien batches never rendered). Both constants are now imported
+  from `enemyModels.js`, the shared-resources module.
+
 ## [1.1.5]
 - **Fix:** elite Super Soldier shield pose. The idle animation clip overwrites
   the `arm-left` bone every frame, so the shield (parented to that bone) drifted
