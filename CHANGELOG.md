@@ -3,6 +3,16 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.3.5]
+- **Fix:** distant instanced alien eyes (image_uZOW1k.png) no longer drift
+  or float after an alien dies or switches to the near SkinnedMesh pool —
+  the far-tier eye batch is now a strict 1:1 copy of the body batch every
+  frame: instance matrices are copied verbatim (`getMatrixAt` →
+  `setMatrixAt`, including the zero-scale matrices written for dead/pooled
+  slots), `.count` is mirrored, and the eye `instanceMatrix` buffer is
+  flagged for upload (the shared dirty flush only flagged body/head, so the
+  GPU kept stale eye transforms).
+
 ## [1.3.4]
 - **Fix:** parallax drift when viewing alien eyes from an angle — the eye
   overlay's `EYE_LIFT` was reduced from 0.004 to 0.0002 (flush against the

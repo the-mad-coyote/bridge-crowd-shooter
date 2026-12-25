@@ -110,6 +110,29 @@ export const alienMethods = {
   },
 
   /**
+   * v1.3.5: keep the far-tier eye batch a strict 1:1 copy of the body
+   * batch. The eye geometry is baked in the alien's unscaled model space,
+   * so every eye instance transform is identical to its alien body's —
+   * copy the body matrices verbatim (`getMatrixAt` -> `setMatrixAt`,
+   * including the zero-scale matrices `_hideEnemy` writes for dead or
+   * near-pooled slots), mirror `.count`, and flag the eye buffer for
+   * upload. The shared `_matrixDirty` flush only flags body/head, so the
+   * GPU would otherwise keep stale eye transforms — distant eyes drifting
+   * down the bridge or floating in mid-air after their alien dies or
+   * switches to the near SkinnedMesh pool. Called once per frame from
+   * `_syncAlienModels`.
+   */
+  _syncAlienEyeInstances() {
+    if (!this.alienEyeInst || !this.alienBodyInst) return;
+    this.alienEyeInst.count = this.alienBodyInst.count;
+    for (let i = 0; i < this.alienBodyInst.count; i++) {
+      this.alienBodyInst.getMatrixAt(i, _mat4);
+      this.alienEyeInst.setMatrixAt(i, _mat4);
+    }
+    this.alienEyeInst.instanceMatrix.needsUpdate = true;
+  },
+
+  /**
    * Assign a free pool slot to an enemy: show the clone at the enemy's
    * position/facing, (re)start its idle animation from a fresh random offset,
    * and zero the far-tier matrices so the alien is not double-drawn.
@@ -193,7 +216,10 @@ export const alienMethods = {
    *  2. assign free slots to the NEAREST unassigned living enemies within the
    *     band (sorted by distance; the pool is bounded, so the closest enemies
    *     always get the animated clones),
-   *  3. advance the pooled mixers by `dt` and re-face the squad.
+   *  3. advance the pooled mixers by `dt` and re-face the squad,
+   *  4. mirror the far-tier eye batch onto the body batch (matrices,
+   *     count and upload flag) so distant eyes never drift or float
+   *     (v1.3.5).
    * Distant enemies are drawn by the far-tier InstancedMesh batches (their
    * matrices are written on spawn/rotation/kill), so the whole carpet always
    * renders as alien models — no red-cylinder pop-in at any distance.
@@ -245,5 +271,11 @@ export const alienMethods = {
       slot.wrap.position.set(e.x, 0, e.z);
       slot.wrap.rotation.y = e.rotY;
     }
+
+    // 4. v1.3.5: copy the body batch onto the eye batch 1:1 (matrices +
+    //    count) and flag the upload, so every distant eye matches its
+    //    alien body with zero drift and disappears immediately when the
+    //    alien dies or enters the near pool (zero-scale slots included).
+    this._syncAlienEyeInstances();
   },
 };
