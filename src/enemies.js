@@ -264,14 +264,18 @@ const _enemyPos = new THREE.Vector3(); // passed to effects.burst (copied)
 
 /**
  * Enemy horde + boss manager. The ENTIRE stage carpet is spawned and rendered
- * up front — the red hordes stretch from the squad all the way into the
+ * up front — the alien horde stretches from the squad all the way into the
  * horizon fog, visible from the first frame like the gates and barrels.
  *
- * Rendering uses two shared InstancedMeshes (body + head) so thousands of
- * enemies cost two draw calls. Simulation (rotation-to-face, 1-to-1 clash)
- * and bullet hit tests are restricted to enemies within
- * `SETTINGS.enemies.activeRange` of the squad, keeping the CPU cheap over a
- * long carpet run.
+ * Rendering: once the alien .glb is loaded, EVERY enemy gets a skeleton-safe
+ * clone (the red instanced primitives are hidden and kept strictly as an error
+ * fallback for load failures), so there is no LOD pop-in from red cylinders to
+ * aliens at any distance. AnimationMixer updates run only for aliens within
+ * `SETTINGS.enemies.model.range` of the squad (capped at `maxActive` concurrent
+ * mixers); distant clones stay visible in their static base pose. Simulation
+ * (rotation-to-face, 1-to-1 clash) and bullet hit tests are restricted to
+ * enemies within `SETTINGS.enemies.activeRange` of the squad, keeping the CPU
+ * cheap over a long carpet run.
  */
 export class EnemyManager {
   constructor(scene, effects, crowd, layout) {
@@ -291,13 +295,20 @@ export class EnemyManager {
     this.onEnemyKilled = null; // set by main.js (scoring; bullet kills only)
     this._bossFlashTimer = 0;
 
-    // Animated alien models: only enemies within the engagement range get a
-    // skeleton-safe clone + AnimationMixer (120 FPS budget — distant enemies
-    // stay on the two cheap instanced primitive meshes until they enter range).
+    // Animated alien models: every living enemy gets a skeleton-safe clone so
+    // the whole carpet renders as alien models to the horizon (the red
+    // instanced primitives are hidden and kept strictly as an error fallback).
+    // AnimationMixer updates run only within `model.range` of the squad
+    // (capped at `maxActive` concurrent mixers); distant clones stay visible
+    // in their static base pose to keep the frame rate high.
     this.modelGroup = new THREE.Group();
     this.group.add(this.modelGroup);
-    this.activeModels = new Map(); // enemy -> { wrap, mixer }
-    alienReady.then(() => this._syncAlienModels(this._squadZ, 0));
+    this.activeModels = new Map(); // enemy -> { wrap, body, mixer }
+    this._activeMixerCount = 0;
+    alienReady.then(() => {
+      this._applyPrimitiveVisibility();
+      this._syncAlienModels(this._squadZ, 0);
+    });
 
     this._buildBoss();
     this._resetWaves();
@@ -360,7 +371,22 @@ export class EnemyManager {
     this.headInst.computeBoundingSphere();
     this.group.add(this.bodyInst);
     this.group.add(this.headInst);
+    this._applyPrimitiveVisibility();
     this._matrixDirty = false;
+  }
+
+  /**
+   * The red instanced primitives are strictly an error fallback: they are
+   * hidden as soon as the alien .glb is available (every enemy then renders
+   * as an alien model) and shown again only while the model is still loading
+   * or when the load failed. Called from `_createInstancedMeshes()` (so
+   * reset()/rebuild() re-applies the right state) and from the `alienReady`
+   * promise in the constructor.
+   */
+  _applyPrimitiveVisibility() {
+    const visible = !alienState.template;
+    if (this.bodyInst) this.bodyInst.visible = visible;
+    if (this.headInst) this.headInst.visible = visible;
   }
 
   /** Remove both instanced meshes and the enemy list (geometry/material are shared). */
@@ -373,6 +399,7 @@ export class EnemyManager {
     }
     this.bodyInst = null;
     this.headInst = null;
+    this._activeMixerCount = 0;
     this.enemies = [];
   }
 
@@ -403,16 +430,14 @@ export class EnemyManager {
   // --- Animated alien model management ------------------------------------------
 
   /**
-   * Spawn one skeleton-safe alien clone for an enemy. `SkeletonUtils.clone`
-   * deep-clones the SkinnedMesh hierarchy (cloned bones + retargeted skeleton)
-   * while sharing geometries/materials/textures with the template. The clone is
-   * scaled to the configured enemy height, stands on the deck, faces `rotY`
-   * (+Z toward the incoming squad at rotY = 0) and plays the 'idle' clip
-   * (falling back to 'walk', then any clip) from a RANDOM time offset so the
-   * ranks never animate in robotic unison.
+   * Spawn the skeleton-safe alien clone for an enemy (visible in its static
+   * base pose — no mixer yet). `SkeletonUtils.clone` deep-clones the
+   * SkinnedMesh hierarchy (cloned bones + retargeted skeleton) while sharing
+   * geometries/materials/textures with the template. The clone is scaled to
+   * the configured enemy height and stands on the deck facing `rotY`
+   * (+Z toward the incoming squad at rotY = 0).
    */
   _spawnAlienModel(e) {
-    const cfg = SETTINGS.enemies.model;
     const wrap = new THREE.Group();
     wrap.position.set(e.x, 0, e.z);
     wrap.rotation.y = e.rotY;
@@ -421,21 +446,35 @@ export class EnemyManager {
     body.position.y = alienState.baseY;
     wrap.add(body);
     this.modelGroup.add(wrap);
+    this.activeModels.set(e, { wrap, body, mixer: null });
+    this._hideEnemy(e); // primitives are hidden anyway once the .glb loaded
+  }
 
-    let mixer = null;
+  /**
+   * Create an AnimationMixer playing the 'idle' clip (falling back to 'walk',
+   * then any clip) from a RANDOM time offset so the ranks never animate in
+   * robotic unison.
+   */
+  _createAlienMixer(body) {
+    const cfg = SETTINGS.enemies.model;
     const clip =
       alienState.clips.find((c) => c.name === cfg.idleClip) ||
       alienState.clips.find((c) => c.name === cfg.walkClip) ||
       alienState.clips[0] ||
       null;
-    if (clip) {
-      mixer = new THREE.AnimationMixer(body);
-      const action = mixer.clipAction(clip);
-      action.play();
-      action.time = Math.random() * clip.duration; // desynchronize the horde
-    }
-    this.activeModels.set(e, { wrap, mixer });
-    this._hideEnemy(e); // the skinned model replaces this enemy's primitives
+    if (!clip) return null;
+    const mixer = new THREE.AnimationMixer(body);
+    const action = mixer.clipAction(clip);
+    action.play();
+    action.time = Math.random() * clip.duration; // desynchronize the horde
+    return mixer;
+  }
+
+  /** Reset a clone's skeleton to its bind (base) pose — used when an alien leaves the engagement range. */
+  _resetAlienPose(body) {
+    body.traverse((o) => {
+      if (o.isSkinnedMesh && o.skeleton) o.skeleton.pose();
+    });
   }
 
   /** Despawn an alien clone. Geometries/materials/textures are template-shared — never disposed. */
@@ -443,16 +482,22 @@ export class EnemyManager {
     const m = this.activeModels.get(e);
     if (!m) return;
     this.activeModels.delete(e);
-    if (m.mixer) m.mixer.stopAllAction();
+    if (m.mixer) {
+      m.mixer.stopAllAction();
+      this._activeMixerCount--;
+    }
     this.modelGroup.remove(m.wrap);
   }
 
   /**
-   * Keep the set of animated models in sync with the engagement range:
-   *  - enemies that died or left `model.range` lose their clone + mixer (and
-   *    hand their instanced primitive back),
-   *  - enemies that entered the range gain a clone + mixer while the
-   *    `maxActive` cap allows (nearest-first by list order),
+   * Keep the alien clones in sync with the living horde:
+   *  - dead enemies lose their clone,
+   *  - every living enemy gets a clone the first time it is seen, so the whole
+   *    carpet renders as alien models to the horizon (zero red-cylinder pop-in;
+   *    the instanced primitives stay hidden while the .glb is loaded),
+   *  - enemies within `model.range` of the squad gain an AnimationMixer while
+   *    the `maxActive` cap allows (in list order); distant clones
+   *    stay visible in their static base pose,
    *  - surviving mixers advance by `dt` and re-face the squad.
    * While the .glb is still loading (or failed), this is a no-op and the red
    * instanced primitives render everything — the clean fallback path.
@@ -461,21 +506,39 @@ export class EnemyManager {
     if (!alienState.template) return;
     const cfg = SETTINGS.enemies.model;
 
+    // 1. Despawn clones of dead enemies; stop the mixers of out-of-range
+    //    aliens (their clones stay visible in the frozen base pose).
     for (const [e, m] of this.activeModels) {
-      if (!e.alive || Math.abs(e.z - squadZ) >= cfg.range) {
+      if (!e.alive) {
         this._despawnAlienModel(e);
-        if (e.alive) this._writeEnemyMatrix(e); // back to instanced rendering
         continue;
       }
-      if (m.mixer) m.mixer.update(dt);
-      m.wrap.rotation.y = e.rotY; // keep facing the squad
+      if (Math.abs(e.z - squadZ) >= cfg.range && m.mixer) {
+        m.mixer.stopAllAction();
+        m.mixer = null;
+        this._activeMixerCount--;
+        this._resetAlienPose(m.body); // back to the static base pose
+      }
     }
 
+    // 2. Every living enemy gets a visible alien clone — all the way into the
+    //    horizon fog, so there is no LOD pop-in at any distance.
     for (const e of this.enemies) {
-      if (this.activeModels.size >= cfg.maxActive) break;
-      if (!e.alive || this.activeModels.has(e)) continue;
+      if (e.alive && !this.activeModels.has(e)) this._spawnAlienModel(e);
+    }
+
+    // 3. Advance the in-range mixers (capped at `maxActive` concurrent
+    //    animations); distant clones stay static to keep the frame rate high.
+    for (const [e, m] of this.activeModels) {
       if (Math.abs(e.z - squadZ) >= cfg.range) continue;
-      this._spawnAlienModel(e);
+      if (!m.mixer) {
+        if (this._activeMixerCount >= cfg.maxActive) continue;
+        m.mixer = this._createAlienMixer(m.body);
+        if (!m.mixer) continue;
+        this._activeMixerCount++;
+      }
+      m.mixer.update(dt);
+      m.wrap.rotation.y = e.rotY; // keep facing the squad
     }
   }
 
@@ -709,8 +772,8 @@ export class EnemyManager {
       }
     }
 
-    // Animated alien models for the engagement range only (skinned clones +
-    // mixers); everything else stays on the cheap instanced primitives.
+    // Alien clones cover the whole carpet (no LOD pop-in); mixers advance
+    // only within the engagement range, distant clones stay in base pose.
     this._syncAlienModels(crowdCenter.z, dt);
 
     // Upload instance matrix changes (kills, clashes, facing updates)

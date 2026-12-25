@@ -1,12 +1,13 @@
 # Bridge Crowd Shooter
 
-**Version:** v0.9.0 · Vite + vanilla ES modules + three.js
+**Version:** v0.9.1 · Vite + vanilla ES modules + three.js
 
 Cross the bridge, grow your squad with "+1" pads and gates, mow down the
-stationary enemy horde and defeat the stage boss. Enemies within engagement
-range are animated 3D alien models (idle/walk clips); the horde beyond falls
-back to instanced primitives. Clear a stage to carry your squad into a longer,
-harder bridge.
+stationary enemy horde and defeat the stage boss. The entire enemy carpet
+renders as animated 3D alien models all the way to the horizon (no LOD
+pop-in); the red instanced primitives are strictly a fallback if the model
+fails to load. Clear a stage to carry your squad into a longer, harder
+bridge.
 
 ## Run
 

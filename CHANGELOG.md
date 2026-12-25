@@ -3,6 +3,21 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [0.9.1]
+- **Fix:** the LOD pop-in bug — distant enemies no longer render as red
+  instanced primitives that switch to 3D alien models at the engagement
+  range. EVERY living enemy now gets a skeleton-safe `SkeletonUtils.clone()`
+  from the first frame the `.glb` is available, so the whole carpet renders
+  as alien models all the way into the horizon fog.
+- **Change:** the red `bodyInst`/`headInst` instanced primitives are hidden
+  as soon as the alien model loads and are kept strictly as an error
+  fallback (shown only while loading or if the `.glb` fails).
+- **Perf:** `AnimationMixer` updates still run only for aliens within
+  `enemies.model.range` (|Δz| < 120) of the squad, capped at
+  `enemies.model.maxActive` (now 1500) concurrent mixers. Distant clones
+  stay visible in their static base pose (skeleton reset via
+  `skeleton.pose()` when they leave range), keeping the frame rate high.
+
 ## [0.9.0]
 - **Feature:** enemy soldiers within engagement range (`enemies.model.range`,
   |Δz| < 120 of the squad) now render as animated 3D alien models loaded once
