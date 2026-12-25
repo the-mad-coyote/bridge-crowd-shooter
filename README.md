@@ -1,9 +1,12 @@
 # Bridge Crowd Shooter
 
-**Version:** v0.9.2 · Vite + vanilla ES modules + three.js
+**Version:** v1.0.0 · Vite + vanilla ES modules + three.js
 
 Cross the bridge, grow your squad with "+1" pads and gates, mow down the
-stationary enemy horde and defeat the stage boss. The entire enemy carpet
+stationary enemy horde and defeat the stage boss. Your squad marches as
+animated 3D soldiers carrying rifles — desynced walk cycles, a steady
+rifle-hold pose and a recoil kick on every shot — firing from the animated
+rifle muzzle. The entire enemy carpet
 renders as animated 3D alien models all the way to the horizon (no LOD
 pop-in) via a two-tier LOD system — animated skinned clones near the
 squad, instanced alien batches far away — holding 120 FPS. The red

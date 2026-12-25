@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '0.9.2';
+export const GAME_VERSION = '1.0.0';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -74,6 +74,24 @@ export const SETTINGS = {
     edgeMargin: 1.0,
     soldierRadius: 0.26, // capsule radius — used by the lane-boundary clamp
     maxZStretch: 1.7, // formation Z-stretch cap when squeezed into a narrow lane
+    // Animated 3D soldier model (character-soldier.glb) + rifle
+    // (weapon-shooter.glb), loaded once at startup. Every soldier is a
+    // SkeletonUtils.clone with its own AnimationMixer: the walk clip (arm
+    // tracks stripped) drives the legs while the steady 'holding-right'
+    // rifle-hold pose owns the arms — the two clips share no tracks, so the
+    // blend is exact. The squad is hard-capped at maxSoldiers (48) and always
+    // on camera, so one clone per soldier is bounded by design (no pool or
+    // distance culling needed, unlike the enemy carpet). The blue primitive
+    // capsules stay hidden and are kept strictly as an error fallback.
+    model: {
+      url: '/models/character-soldier.glb',
+      weaponUrl: '/models/weapon-shooter.glb',
+      height: 1.35, // target world height (matches the enemy aliens)
+      walkClip: 'walk',
+      sprintClip: 'sprint', // fallback locomotion clip
+      holdClip: 'holding-right', // steady rifle-hold overlay (arm-right only)
+      shootClip: 'holding-right-shoot', // one-shot recoil overlay played per shot
+    },
   },
   // Conveyor track of +1 pads along the right edge of the bridge
   pads: {

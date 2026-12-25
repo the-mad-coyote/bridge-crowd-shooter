@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SETTINGS } from './settings.js';
 import { clamp } from './utils.js';
 
@@ -30,6 +32,132 @@ function buildSoldier() {
   return g;
 }
 
+// --- Animated 3D soldier model -------------------------------------------------
+// Module-level template state, mirroring the alien pattern in enemies.js.
+const soldierState = {
+  template: null, // character-soldier.glb scene (skeleton root)
+  weaponTemplate: null, // weapon-shooter.glb scene (grip at origin, barrel +Z)
+  clips: [],
+  walkClip: null, // walk/sprint clip with the arm tracks stripped
+  scale: 1,
+  baseY: 0,
+  failed: false,
+};
+
+// Rifle grip point in arm-right bone space (measured from the glb: the mitten
+// hand centroid sits at ≈ (-0.278, -0.176, 0.063); the grip is slightly inboard).
+const WEAPON_GRIP = { x: -0.26, y: -0.176, z: 0.07 };
+// Yaw that points the weapon's +Z barrel along the arm (-X in bone space).
+const WEAPON_YAW = -Math.PI / 2;
+
+function _loadGlb(url) {
+  return new Promise((resolve, reject) => {
+    new GLTFLoader().load(url, resolve, undefined, reject);
+  });
+}
+
+/** Pick the first clip whose name matches, falling back to any clip. */
+function _pickSoldierClip(names) {
+  for (const n of names) {
+    const c = soldierState.clips.find((c) => c.name === n);
+    if (c) return c;
+  }
+  return soldierState.clips[0] || null;
+}
+
+/**
+ * Strip the arm-* tracks from a locomotion clip so the walk animation never
+ * fights the steady rifle-hold pose for the arms (the hold clip owns them).
+ */
+function _stripArmTracks(clip) {
+  const tracks = clip.tracks.filter((t) => !t.name.startsWith('arm-'));
+  if (tracks.length === 0 || tracks.length === clip.tracks.length) return clip;
+  return new THREE.AnimationClip(clip.name + '-legs', clip.duration, tracks);
+}
+
+export const soldierReady = Promise.all([
+  _loadGlb(SETTINGS.crowd.model.url),
+  _loadGlb(SETTINGS.crowd.model.weaponUrl),
+])
+  .then(([soldierGltf, weaponGltf]) => {
+    // Normalize the template so clones match the enemy alien height.
+    const box = new THREE.Box3().setFromObject(soldierGltf.scene);
+    const height = Math.max(box.max.y - box.min.y, 1e-4);
+    soldierState.template = soldierGltf.scene;
+    soldierState.weaponTemplate = weaponGltf.scene;
+    soldierState.clips = soldierGltf.animations || [];
+    soldierState.scale = SETTINGS.crowd.model.height / height;
+    soldierState.baseY = -box.min.y * soldierState.scale;
+    const cfg = SETTINGS.crowd.model;
+    const walk = _pickSoldierClip([cfg.walkClip, cfg.sprintClip]);
+    soldierState.walkClip = walk ? _stripArmTracks(walk) : null;
+  })
+  .catch(() => {
+    soldierState.failed = true; // keep the blue primitive fallback
+  });
+
+/**
+ * Build one animated 3D soldier: a SkeletonUtils.clone of the soldier glb
+ * (scaled to world height, ground-aligned, turned to face the -Z march
+ * direction) carrying a cloned rifle gripped in the right hand, plus a
+ * per-soldier AnimationMixer: the legs-only walk clip loops at a random
+ * phase while the 'holding-right' rifle-hold pose layers over the arms.
+ */
+function buildModelSoldier() {
+  const g = new THREE.Group();
+
+  const body = skeletonClone(soldierState.template);
+  body.scale.setScalar(soldierState.scale);
+  body.position.y = soldierState.baseY;
+  body.rotation.y = Math.PI; // the model natively faces +Z; the squad marches -Z
+  g.add(body);
+
+  // Rifle: grip at the measured hand point, barrel rotated onto the arm axis.
+  const weapon = soldierState.weaponTemplate.clone();
+  weapon.position.set(WEAPON_GRIP.x, WEAPON_GRIP.y, WEAPON_GRIP.z);
+  weapon.rotation.y = WEAPON_YAW;
+  const armRight = body.getObjectByName('arm-right');
+  (armRight || body).add(weapon);
+
+  // Muzzle marker just past the barrel tip — bullets spawn from the rifle.
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, 0.02, 0.24);
+  weapon.add(muzzle);
+
+  if (soldierState.clips.length > 0) {
+    const mixer = new THREE.AnimationMixer(body);
+    if (soldierState.walkClip) {
+      const walk = mixer.clipAction(soldierState.walkClip);
+      walk.play();
+      walk.time = Math.random() * soldierState.walkClip.duration; // desync the march
+    }
+    // Exact-name hold pose only — never fall back to another clip here, or a
+    // full-body locomotion clip would fight the stripped walk for the arms.
+    const holdClip = soldierState.clips.find((c) => c.name === SETTINGS.crowd.model.holdClip);
+    if (holdClip) {
+      const hold = mixer.clipAction(holdClip);
+      hold.play();
+    }
+    // One-shot recoil overlay, restarted per shot from _updateFiring. Bound
+    // after the hold action so it wins the bone blend while playing; LoopOnce
+    // without clamping lets the hold pose take back over when it finishes.
+    const shootClip = soldierState.clips.find((c) => c.name === SETTINGS.crowd.model.shootClip);
+    if (shootClip) {
+      const shoot = mixer.clipAction(shootClip);
+      shoot.loop = THREE.LoopOnce;
+      shoot.clampWhenFinished = false;
+      g.userData.shootAction = shoot;
+    }
+    g.userData.mixer = mixer;
+  }
+
+  g.userData.muzzle = muzzle;
+  g.userData.model = true;
+  g.userData.spawnT = 0; // scale-in animation timer
+  g.scale.setScalar(0.01);
+  return g;
+}
+
 /**
  * Hexagonal ring packing: ring 0 = 1 slot at center, ring k = 6k slots on a
  * circle of radius k * spacing. Slots are filled ring by ring.
@@ -49,9 +177,16 @@ function computeSlots(count, spacing) {
   return slots;
 }
 
+// Scratch muzzle position for firing — zero per-frame allocation
+// (effects.burst copies the position, projectiles.fire takes scalars).
+const _muzzle = new THREE.Vector3();
+
 /**
  * Player squad: marches forward along -Z, steers laterally, keeps a tight
  * hexagonal formation, and auto-fires projectiles with a staggered cadence.
+ * Once character-soldier.glb loads, every soldier is an animated 3D model
+ * carrying a rifle (see buildModelSoldier); the blue primitive capsules are
+ * kept strictly as an error fallback for load failures.
  */
 export class Crowd {
   constructor(scene, projectiles, effects) {
@@ -77,6 +212,9 @@ export class Crowd {
     this.spreadCount = 1; // bullets per shot
 
     this.setCount(SETTINGS.crowd.initialSoldiers);
+
+    // Upgrade any primitive soldiers built before the glb finished loading.
+    soldierReady.then(() => this._upgradeSoldiersToModel());
   }
 
   /** Dynamically grow/shrink the squad (gates call this). */
@@ -85,7 +223,7 @@ export class Crowd {
     n = clamp(Math.round(n), 0, c.maxSoldiers);
 
     while (this.soldiers.length < n) {
-      const s = buildSoldier();
+      const s = soldierState.template ? buildModelSoldier() : buildSoldier();
       this.group.add(s);
       this.soldiers.push(s);
     }
@@ -163,6 +301,26 @@ export class Crowd {
       this.fireRateFactor = Math.max(u.minFireRateFactor, this.fireRateFactor * u.fireRateFactor);
     } else if (type === 'spread') {
       this.spreadCount = Math.min(u.maxSpread, this.spreadCount + 1);
+    }
+  }
+
+  /**
+   * Swap any primitive soldiers built before the glb finished loading for
+   * animated model soldiers, preserving position and scale-in progress.
+   * Called once when soldierReady resolves (no-op on load failure).
+   */
+  _upgradeSoldiersToModel() {
+    if (soldierState.failed || !soldierState.template) return;
+    for (let i = 0; i < this.soldiers.length; i++) {
+      const old = this.soldiers[i];
+      if (old.userData.model) continue;
+      const m = buildModelSoldier();
+      m.position.copy(old.position);
+      m.userData.spawnT = old.userData.spawnT;
+      m.scale.setScalar(old.scale.x);
+      this.group.remove(old);
+      this.group.add(m);
+      this.soldiers[i] = m;
     }
   }
 
@@ -244,6 +402,8 @@ export class Crowd {
       const zScale = push > 1e-4 ? clamp(1 + push / c.soldierSpacing, 1, c.maxZStretch) : 1;
       const sz = this.center.z + slot.z * zStretch * zScale;
       s.position.set(sx, 0, sz);
+
+      if (s.userData.mixer) s.userData.mixer.update(dt);
 
       if (s.userData.spawnT < 1) {
         s.userData.spawnT = Math.min(1, s.userData.spawnT + dt * 4);
@@ -328,11 +488,17 @@ export class Crowd {
       const s = this.soldiers[this.fireCursor];
       this.fireCursor = (this.fireCursor + 1) % this.soldiers.length;
 
-      const muzzle = new THREE.Vector3(
-        s.position.x + 0.18,
-        SETTINGS.projectiles.muzzleY,
-        s.position.z - 0.55
-      );
+      // Model soldiers play their one-shot recoil overlay on every shot.
+      if (s.userData.shootAction) s.userData.shootAction.reset().play();
+
+      // Model soldiers fire from their rifle muzzle (world space, follows the
+      // animated arm); primitive fallbacks use the fixed offset formula.
+      const muzzle = _muzzle;
+      if (s.userData.muzzle) {
+        s.userData.muzzle.getWorldPosition(muzzle);
+      } else {
+        muzzle.set(s.position.x + 0.18, SETTINGS.projectiles.muzzleY, s.position.z - 0.55);
+      }
 
       // Spread shot: fan of bullets with lateral offsets
       const n = this.spreadCount;

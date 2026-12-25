@@ -3,6 +3,27 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.0.0]
+- **Feature:** the player squad now marches as animated 3D soldiers — every
+  soldier is a `SkeletonUtils.clone` of `/models/character-soldier.glb`
+  (normalized to world height 1.35, ground-aligned, turned to face the −Z
+  march direction) carrying a cloned rifle from `/models/weapon-shooter.glb`
+  gripped in the right hand (`arm-right` bone).
+- **Feature:** per-soldier `AnimationMixer` layering: the `walk` clip with
+  its arm tracks stripped drives the legs at a randomized phase (desynced
+  march), the steady `holding-right` rifle-hold pose owns the arms, and a
+  one-shot `holding-right-shoot` recoil overlay replays on every shot —
+  verified headlessly to leave zero residual pose after it finishes (the
+  hold pose resumes exactly).
+- **Change:** bullets spawn from each soldier's animated rifle muzzle
+  (world position tracked per shot; y ≈ 0.24–0.32 over the walk cycle,
+  inside the bullet hit-test window) instead of the fixed `muzzleY` 0.85
+  offset; the primitive fallback keeps the old formula.
+- **Fallback:** if either `.glb` fails to load, the blue primitive capsules
+  remain (strictly an error fallback, as before). Soldiers built before the
+  glb finished loading are swapped for model soldiers in place
+  (`_upgradeSoldiersToModel`), preserving position and spawn animation.
+
 ## [0.9.2]
 - **Perf:** restored 120 FPS — replaced the per-enemy `SkinnedMesh` clones
   (v0.9.1) with a two-tier alien LOD. NEAR tier: a bounded pool
