@@ -55,19 +55,20 @@ export const eliteMethods = {
     const shield = shieldState.template.clone(true); // shares geometry/material
     const box = new THREE.Box3().setFromObject(shieldState.template);
     // v1.1.4: grip the shield at `shieldScale` (1.25x) the v1.1.3 torso-cover
-    // size. The v1.1.3 centering math still applies: the glb's origin sits at
-    // its BOTTOM edge, so drop the origin by half the scaled geometry height
-    // to keep the slab centered on the torso instead of towering over the
-    // 3x head.
+    // size. The glb's origin sits at its BOTTOM edge (v1.1.3 centering math).
     const s =
       (eliteCfg.shieldHeight / Math.max(box.max.y - box.min.y, 1e-4)) *
       (eliteCfg.shieldScale ?? 1);
-    const torsoY = SETTINGS.enemies.model.height * eliteCfg.scale * 0.5;
-    const originDrop = ((box.max.y + box.min.y) / 2) * s; // geometry center above the glb origin
-    // v1.1.5: upright slab held forward of the torso — the v1.1.4 backward
-    // lean fought the animated arm and read as a tilted, clipped plank.
+    // v1.1.7: lower the slab so its TOP edge sits at shoulder/chin height
+    // (the face stays clearly visible — v1.1.5 centered it on the torso,
+    // which put the top edge over the elite's eyes) and push it further
+    // forward for a clear gap between the body and the shield.
+    const modelH = SETTINGS.enemies.model.height * eliteCfg.scale;
+    const chinY = modelH * 0.7; // shoulder/chin line on the 3x alien
+    // The glb origin sits at the slab's BOTTOM edge, so dropping the origin
+    // by the full scaled height puts the TOP edge exactly at chinY.
     const desired = new THREE.Matrix4().compose(
-      new THREE.Vector3(0, torsoY - originDrop, 0.85),
+      new THREE.Vector3(0, chinY - (box.max.y - box.min.y) * s, 1.25),
       new THREE.Quaternion(), // upright, no tilt
       new THREE.Vector3(s, s, s)
     );
@@ -100,9 +101,12 @@ export const eliteMethods = {
   _poseEliteShield(view) {
     const bone = view.shieldBone;
     if (!bone || !view.shield) return;
-    // Grip pose: raise the left arm forward/inward so it reads as holding
-    // the slab (overwrites the clip's arm-left track for this frame).
-    bone.rotation.set(-0.8, 0, -0.35);
+    // v1.1.7 grip pose: character-alien.glb has a single-bone arm-left (no
+    // elbow joint), so swing the whole arm forward (rotation.x) and tuck it
+    // inward (rotation.y/z) toward the back center of the slab — the hand
+    // reads as hidden behind the shield holding it up instead of sticking
+    // out sideways. Overwrites the clip's arm-left track for this frame.
+    bone.rotation.set(-1.2, 0.2, -0.1);
     view.wrap.updateMatrixWorld(true);
     const desiredWorld = _mat4.copy(view.wrap.matrixWorld).multiply(view.shieldDesired);
     view.shield.matrix.copy(bone.matrixWorld).invert().multiply(desiredWorld);

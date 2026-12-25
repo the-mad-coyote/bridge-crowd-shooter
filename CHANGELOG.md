@@ -3,6 +3,19 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.7]
+- **Fix:** Super Soldier shield position. The riot shield sat too high
+  (covering the elite's eyes/face) and flush against the chest. Its top edge
+  now sits at shoulder/chin height (face clearly visible) and the slab is
+  pushed further forward in front of the torso for a clear body-to-shield
+  gap (`_attachShield`).
+- **Fix:** arm-left grip. `character-alien.glb` has a single-bone arm-left
+  (no elbow joint), so the whole arm is swung forward and tucked inward
+  (rotation `(-1.2, 0.2, -0.1)`, replacing `(-0.8, 0, -0.35)`) toward the
+  back center of the shield — the hand sits hidden behind the slab holding
+  it up. The pose is applied on spawn and re-applied after every
+  `mixer.update(dt)` so the idle clip can never reset it (`_poseEliteShield`).
+
 ## [1.1.6]
 - **Fix:** missing imports left over from the v1.1.5 `enemies.js` split caused
   two startup `ReferenceError`s in the browser console: `ENEMY_BODY_GEO` (plus
