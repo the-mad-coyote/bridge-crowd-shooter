@@ -3,6 +3,15 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.1.11]
+- **Fix:** Super Soldier shield pushed forward in front of the hand. The
+  root-space shield mount moved from `z = 0.32` to `z = 0.58`
+  (`SHIELD_Z` in `src/enemies/enemyElites.js`), so the slab now sits
+  cleanly in front of the outstretched left hand — the posed arm reaches
+  ~0.5 forward, and the old 0.32 mount let the hand poke through the front
+  of the shield. The hand now stays tucked fully behind the slab. Height
+  (`SHIELD_Y = 0.28`), rotation and the vertical bob are unchanged.
+
 ## [1.1.10]
 - **Fix:** Super Soldier shield mount. The riot shield is now attached to the
   Super Soldier's root group (`view.wrap`) — NOT inside the bone hierarchy —

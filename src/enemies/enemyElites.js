@@ -6,15 +6,18 @@ import { SETTINGS } from '../settings.js';
 import { alienState, shieldState } from './enemyModels.js';
 import { makeHpLabel } from './barrels.js';
 
-// v1.1.10 shield placement, in wrap/root space (wrap origin = the elite's
+// v1.1.11 shield placement, in wrap/root space (wrap origin = the elite's
 // feet, +Z = the elite's facing direction toward the player): the slab sits
 // in front of the lower chest/belly below the chin, facing +Z, never
 // covering the eyes/mouth. The shield glb's origin is its bottom edge, so
 // `shieldY = 0.28` puts the slab's bottom at 0.28 and its top (world height
 // 1.925 × 1.25 = 2.406) at ~2.69 — just below the ~2.83 chin line of the
-// 3x body. `shieldZ = 0.32` clears the ~0.105 torso front with a gap.
+// 3x body. v1.1.11: `shieldZ = 0.58` pushes the slab further forward along
+// +Z so it sits cleanly in front of the outstretched left hand (the posed
+// arm reaches ~0.5 forward) without the hand poking through the shield's
+// front face — the hand stays tucked fully behind the slab.
 const SHIELD_Y = 0.28;
-const SHIELD_Z = 0.32;
+const SHIELD_Z = 0.58;
 
 export const eliteMethods = {
 
@@ -64,10 +67,10 @@ export const eliteMethods = {
   },
 
   /**
-   * Attach a cloned shield-rectangle mesh to an elite view. v1.1.10: the
+   * Attach a cloned shield-rectangle mesh to an elite view. v1.1.11: the
    * shield is parented to `view.wrap` — the Super Soldier's root group, NOT
    * inside the bone hierarchy — and placed cleanly in root space at
-   * `(0, 0.28, 0.32)` with `rotation (0, 0, 0)`, facing +Z toward the
+   * `(0, 0.28, 0.58)` with `rotation (0, 0, 0)`, facing +Z toward the
    * player. Attaching it to the 'arm-left' bone failed because the
    * Blender-exported bone local axes are twisted (the shield ended up
    * behind his back); root-space placement is deterministic and immune to
