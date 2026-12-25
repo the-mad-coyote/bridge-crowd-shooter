@@ -1,0 +1,190 @@
+/** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
+export const GAME_VERSION = '0.7.0';
+
+export const SETTINGS = {
+  // Multi-stage progression: each stage adds bridge length and scales
+  // enemy/barrel/boss difficulty (stage 1 uses the base values).
+  stage: {
+    bridgeLengthPerStage: 400, // extra bridge length per stage
+    enemyHpPerStage: 1, // extra HP per enemy soldier per stage (base 5)
+    waveSizePerStage: 0.5, // +50% enemies per wave per stage
+    barrelHpPerStage: 0.6, // +60% barrel HP per stage
+    bossHpPerStage: 0.75, // +75% boss HP per stage
+    // Boss variety: stage 1 = red brute, stage 2 = armored twin-turret,
+    // stage 3+ = mega boss with crown/horns and faster unit drain.
+    twinTurretEngageFactor: 1.4, // stage 2 boss attacks from further away
+    twinTurretContactDamage: 2, // stage 2 melee removes 2 soldiers per hit
+    megaScaleFactor: 1.3, // stage 3+ boss is bigger
+    megaContactIntervalFactor: 0.65, // stage 3+ drains units faster
+    megaDpsFactor: 1.25,
+  },
+  bridge: {
+    width: 12,
+    baseLength: 2000, // stage 1 playable length; +stage.bridgeLengthPerStage per stage
+    deckOvershoot: 120, // deck + railings continue this far past `length`
+    startZ: 10,
+    segmentLength: 20,
+    deckThickness: 0.6,
+    railingHeight: 1.1,
+    railPostSpacing: 4,
+    // Lane-split sections get a center divider railing (gameplay added later)
+    dividerSections: [
+      { zStart: -60, zEnd: -100 },
+      { zStart: -140, zEnd: -180 },
+    ],
+    // Keep-out half-width around the center divider (rail half-width + soldier
+    // radius + margin). The squad and its soldiers are clamped outside ±this
+    // while inside a divider section (see Crowd._updateLaneLock).
+    dividerHalfWidth: 0.35,
+    // Distance from the deck edge to the outer railing inner face (post inset
+    // 0.15 + half post 0.08). Soldier centers are kept `soldierRadius` inside
+    // this line by the unified lane-boundary clamp (Crowd._laneBoundsAt).
+    railInnerX: 0.23,
+  },
+  water: {
+    y: -3,
+    size: 600,
+    segments: 64,
+    amplitude: 0.22,
+    speed: 1.4,
+  },
+  sky: {
+    top: '#6db9f2',
+    horizon: '#dff3ff',
+    fogColor: 0xcfe9ff,
+    fogNear: 70,
+    fogFar: 260,
+  },
+  camera: {
+    fov: 55,
+    height: 9,
+    distance: 12,
+    lookAhead: 8,
+    followLerp: 5,
+  },
+  crowd: {
+    startZ: 0,
+    speed: 3.84, // another 20% slower march (4.8 → 3.84; was 6) — deliberate shooting; fireRate unchanged
+    maxSoldiers: 48,
+    initialSoldiers: 1, // grow the army via +1 pads and gates
+    soldierSpacing: 0.95,
+    dragSensitivity: 0.045,
+    keySteerSpeed: 11,
+    fireRate: 2.5, // shots per second per soldier (round-robin staggered)
+    edgeMargin: 1.0,
+    soldierRadius: 0.26, // capsule radius — used by the lane-boundary clamp
+    maxZStretch: 1.7, // formation Z-stretch cap when squeezed into a narrow lane
+  },
+  // Conveyor track of +1 pads along the right edge of the bridge
+  pads: {
+    x: 4.55, // just inside the right railing
+    spacing: 7,
+    startZ: -16, // right in front of the player's start (z = 0) — collectable from the first seconds
+    endZOffset: 80, // stop this far before the boss
+    size: 1.35,
+    color: 0x2f7fe8,
+    squadRadius: 2.6, // squad-center collection hitbox radius (x/z)
+  },
+  projectiles: {
+    speed: 42,
+    poolSize: 220,
+    maxDistance: 70,
+    muzzleY: 0.85,
+  },
+  barrels: {
+    hp: 24,
+    radius: 0.65,
+    height: 1.5,
+    bulletDamage: 1,
+    // Procedural spawn list (built by level.js): one barrel per step,
+    // cycling through these lateral offsets
+    procedural: { startZ: -40, spacing: 150, endZOffset: 140, xs: [-2.5, 2.5, 0] },
+  },
+  upgrades: {
+    fireRateFactor: 0.7, // interval multiplier per pickup (lower = faster)
+    minFireRateFactor: 0.3,
+    maxSpread: 5,
+    spreadOffset: 0.35, // lateral bullet spacing for spread shot
+    pickupRadius: 1.8,
+    spinSpeed: 2.5,
+  },
+  gates: {
+    panelHeight: 3.2,
+    panelThickness: 0.25,
+    opacity: 0.55,
+    blue: 0x3b82f6,
+    red: 0xef4444,
+    // Gates sit inside the lane-divider sections so lane choice matters.
+    // Effects apply per side: soldiers with x < 0 hit the left panel.
+    placements: [
+      { z: -70, left: { op: 'add', value: 5 }, right: { op: 'sub', value: 3 } },
+      { z: -90, left: { op: 'mult', value: 2 }, right: { op: 'sub', value: 5 } },
+      { z: -152, left: { op: 'add', value: 8 }, right: { op: 'sub', value: 4 } },
+      { z: -172, left: { op: 'mult', value: 2 }, right: { op: 'add', value: 6 } },
+    ],
+    // Procedural gates fill the rest of the level (built by level.js)
+    procedural: { startZ: -240, spacing: 130, endZOffset: 160 },
+  },
+  enemies: {
+    bodyColor: 0xd94040,
+    headColor: 0xf2c9a0,
+    speed: 0, // stationary carpet — enemies hold their ground
+    hp: 5, // tuned for sustained fire through dense blocks (2 was too fragile)
+    bulletDamage: 1,
+    clashRadius: 0.75,
+    waveLead: 30, // carpet blocks spawn this far ahead of the squad
+    // Dense stationary carpet (built by level.js): full-width blocks every
+    // `spacing` units from startZ to the boss. The right-edge pad lane
+    // (x > xMax) and center-divider strips stay clear; gates/barrels are
+    // skipped at spawn time (see EnemyManager.update).
+    carpet: { startZ: -30, spacing: 14, endZOffset: 60, rows: 12, xMin: -5.4, xMax: 3.4 },
+    // Tight grid spacing shared by the carpet blocks
+    formation: { colSpacing: 0.85, rowSpacing: 1.05 },
+    // Tactical gaps carved into the carpet blocks (assigned per wave in
+    // level.js, consumed in EnemyManager.update): every `everyRows`-th row
+    // is left empty (Z breathing gap), and each wave's lateral corridor
+    // (`styles` cycled per wave) cuts through all of its rows.
+    gaps: { everyRows: 4, width: 1.7, styles: ['left', 'center', 'right'] },
+  },
+  boss: {
+    baseZ: -1900, // stage 1 boss position; pushed back by stage.bridgeLengthPerStage per stage
+    hp: 650, // 2.5x buff — the fight used to end almost instantly
+    scale: 4.2,
+    engageRadius: 4.0,
+    dps: 80, // sustained damage while the squad is on top of the boss
+    contactInterval: 0.3, // seconds between boss melee hits on the squad
+    contactDamage: 1, // soldiers removed per melee hit
+    hudRange: 55, // boss HP bar appears within this distance
+  },
+  // Score awards (HUD counter, zeroed on every new run)
+  score: {
+    enemyKill: 10, // enemy soldier shot down by a bullet
+    barrel: 5, // explosive barrel destroyed
+    boss: 100, // boss defeated
+  },
+  colors: {
+    soldierBody: 0x2f6fed,
+    soldierHead: 0xf2c9a0,
+    soldierGun: 0x22314f,
+    deck: '#8a6a4b',
+    deckDark: '#6e5238',
+    rail: 0x5b4632,
+    water: 0x2f8fd6,
+    bullet: 0xfff2a8,
+  },
+};
+
+/** Playable bridge length for a given stage (stage 1 = baseLength). */
+export function bridgeLengthForStage(stage) {
+  return SETTINGS.bridge.baseLength + (stage - 1) * SETTINGS.stage.bridgeLengthPerStage;
+}
+
+/** Boss z position for a given stage (pushed back as the bridge grows). */
+export function bossZForStage(stage) {
+  return SETTINGS.boss.baseZ - (stage - 1) * SETTINGS.stage.bridgeLengthPerStage;
+}
+
+/** Bridge config object for a stage (consumed by the Bridge class). */
+export function bridgeConfigForStage(stage) {
+  return { ...SETTINGS.bridge, length: bridgeLengthForStage(stage) };
+}

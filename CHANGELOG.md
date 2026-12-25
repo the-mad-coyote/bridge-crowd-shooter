@@ -1,0 +1,65 @@
+# Changelog
+
+All notable changes to Bridge Crowd Shooter. Version is kept in sync between
+`package.json` and `GAME_VERSION` in `src/settings.js`.
+
+## [0.7.0]
+- **Fix:** squad squish against bridge railings and center dividers — when the
+  squeezed formation exactly filled a divider lane, the re-pack fallback
+  centered the formation's *origin* instead of its bounding box, so asymmetric
+  partial rings left the squad floating off the railing (up to 0.37 units at
+  n = 38–47). The fallback now centers the bounding box, so the squad presses
+  against both walls at every squad size.
+- **Change:** tactical gaps in enemy carpet formations — every 4th row is a
+  Z-axis breathing gap, and each wave carves a lateral corridor (left-heavy,
+  center-split or right-opening, cycled per wave) through its rows; pattern
+  lives in `enemies.gaps` (settings) + per-wave data (level.js).
+
+## [0.6.1]
+- **Change:** squad forward march speed reduced another 20% (`crowd.speed`
+  4.8 → 3.84) so shooting feels even more deliberate against dense waves;
+  fire rate, projectile speed and lateral steering unchanged.
+
+## [0.6.0]
+- **Fix:** collected "+1" conveyor pads now disappear instantly on pickup —
+  `pad.collected = true` one-shot guard, instance matrices written at scale 0
+  (hidden immediately, no lingering pop/fade animation), pickup particle burst
+  still fires; a pad can never be collected twice.
+- **Fix:** "+1" pad conveyor generates right from the start of the bridge
+  (`pads.startZ = −16`, in front of the player's z = 0 start) so soldiers can
+  be collected within the first seconds of a run.
+- **Change:** squad forward march speed reduced 20% (`crowd.speed` 6 → 4.8)
+  for more time to shoot through dense waves; fire rate and projectile speed
+  unchanged (identical DPS).
+- Added `GAME_VERSION` export, versioned `document.title`, and a subtle HUD
+  version label; added README.md and this CHANGELOG.md.
+
+## [0.5.0]
+- Pause toggle (`P`) with `#pause-overlay`; freezes all simulation updates.
+- Squad formation squeezes/stretches into narrow lanes against railings and
+  center dividers (`_laneBoundsAt`), no more clipping through rails.
+- Enemies replaced with dense stationary carpet hordes (near-continuous
+  blocks from z −30 to the boss, pad lane and divider strips kept clear).
+
+## [0.4.0]
+- Multi-stage progression: clearing a stage offers "Next Stage" (squad carries
+  over) with a longer bridge (+400/stage) and scaled enemy/barrel/boss HP.
+- Boss variants per stage: stage 1 red brute, stage 2 armored twin-turret,
+  stage 3+ mega boss (bigger scale, faster unit drain, higher DPS).
+- Procedural level layout (`level.js`) scales gates, barrels and waves per stage.
+
+## [0.3.0]
+- Stage boss with HP bar, engage radius, melee drain and sustained DPS;
+  victory → "STAGE CLEAR" overlay.
+- 1-to-1 clash resolution: enemies reaching the squad trade lives
+  (`clashRadius` → `crowd.loseSoldier()`).
+
+## [0.2.0]
+- Lane-split gates (add/sub/mult applied per side of the centerline) with
+  center divider railing sections and lane locking.
+- Destructible barrels dropping fire-rate and spread-shot upgrade pickups.
+
+## [0.1.0]
+- Initial 3D bridge scene (deck, railings, animated water, gradient sky) with
+  a marching shooting squad: drag/keyboard steering, automatic forward fire,
+  pooled projectiles, particle effects, score HUD.

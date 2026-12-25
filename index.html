@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Bridge Crowd Shooter</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud">
+      <div id="top-hud">
+        <div id="counters">
+          <div class="counter">
+            <div class="counter-label">SCORE</div>
+            <div id="score">0</div>
+          </div>
+          <div class="counter">
+            <div class="counter-label">SQUAD</div>
+            <div id="squad-count">0</div>
+          </div>
+          <div class="counter">
+            <div class="counter-label">STAGE</div>
+            <div id="stage-count">1</div>
+          </div>
+        </div>
+        <div id="boss-hp" class="hidden">
+          <div id="boss-hp-label">BOSS</div>
+          <div id="boss-hp-track"><div id="boss-hp-fill"></div></div>
+        </div>
+      </div>
+      <div id="hint">Drag &nbsp;·&nbsp; A / D &nbsp;·&nbsp; &larr; / &rarr; to steer &nbsp;·&nbsp; P to pause</div>
+      <div id="version-label"></div>
+    </div>
+    <div id="overlay" class="hidden">
+      <div id="overlay-card">
+        <div id="overlay-title"></div>
+        <div id="overlay-sub"></div>
+        <button id="overlay-btn" type="button">Start</button>
+        <button id="overlay-btn-2" type="button" class="hidden">Next Stage</button>
+      </div>
+    </div>
+    <div id="pause-overlay" class="hidden">PAUSED — Press P to Resume</div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

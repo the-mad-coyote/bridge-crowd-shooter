@@ -1,0 +1,82 @@
+import { SETTINGS, bossZForStage } from './settings.js';
+
+/**
+ * Procedural level layout. Builds the deterministic spawn lists for gates,
+ * barrels and enemy waves across the full bridge length. Called once per
+ * stage; the managers consume the returned data and re-read it on reset.
+ */
+export function buildLevelLayout(stage = 1) {
+  const bossZ = bossZForStage(stage);
+  return {
+    stage,
+    bossZ,
+    gates: buildGatePlacements(bossZ),
+    barrels: buildBarrelPositions(bossZ),
+    waves: buildWaveTriggers(bossZ, stage),
+  };
+}
+
+/** Hand-placed divider-section gates + procedurally generated gate pairs. */
+function buildGatePlacements(bossZ) {
+  const g = SETTINGS.gates;
+  const placements = [...g.placements];
+  const p = g.procedural;
+  const endZ = bossZ + p.endZOffset;
+  const span = p.startZ - endZ;
+
+  let i = 0;
+  for (let z = p.startZ; z >= endZ; z -= p.spacing, i++) {
+    const t = (p.startZ - z) / span; // 0 near the start -> 1 near the boss
+    const good = { op: 'add', value: Math.round(3 + t * 9) }; // +3 -> +12
+    const bad = { op: 'sub', value: Math.round(2 + t * 6) }; // -2 -> -8
+    if (i % 3 === 2) {
+      good.op = 'mult';
+      good.value = 2;
+    }
+    const goodLeft = i % 2 === 0;
+    placements.push({
+      z: Math.round(z),
+      left: goodLeft ? good : bad,
+      right: goodLeft ? bad : good,
+    });
+  }
+  return placements;
+}
+
+/** One destructible barrel per step, cycling through lateral offsets. */
+function buildBarrelPositions(bossZ) {
+  const cfg = SETTINGS.barrels.procedural;
+  const endZ = bossZ + cfg.endZOffset;
+  const positions = [];
+  let i = 0;
+  for (let z = cfg.startZ; z >= endZ; z -= cfg.spacing, i++) {
+    positions.push({ x: cfg.xs[i % cfg.xs.length], z: Math.round(z) });
+  }
+  return positions;
+}
+
+/**
+ * Dense stationary carpet: full-width enemy blocks every `spacing` units from
+ * startZ to the boss. Each block is `rows` rows deep; row count scales per
+ * stage. enemies.js lays them out on a tight grid, skipping the pad lane,
+ * divider strips, gates and barrels.
+ */
+function buildWaveTriggers(bossZ, stage) {
+  const cfg = SETTINGS.enemies.carpet;
+  const gaps = SETTINGS.enemies.gaps;
+  const endZ = bossZ + cfg.endZOffset;
+  const stageScale = 1 + (stage - 1) * SETTINGS.stage.waveSizePerStage;
+  const waves = [];
+  let i = 0;
+  for (let z = cfg.startZ; z >= endZ; z -= cfg.spacing, i++) {
+    waves.push({
+      triggerZ: Math.round(z),
+      rows: Math.max(1, Math.round(cfg.rows * stageScale)),
+      // Tactical gaps: Z breathing row every `everyRows` rows + a lateral
+      // corridor cycled per wave (deterministic for a given stage)
+      gapEvery: gaps.everyRows,
+      gapStyle: gaps.styles[i % gaps.styles.length],
+    });
+  }
+  return waves;
+}

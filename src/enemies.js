@@ -1,0 +1,614 @@
+import * as THREE from 'three';
+import { SETTINGS } from './settings.js';
+import { makeBarrelTexture, makeTextSprite } from './utils.js';
+
+// --- Shared barrel / pickup resources -----------------------------------------
+const BARREL_TEX = makeBarrelTexture();
+const BARREL_MAT = new THREE.MeshStandardMaterial({ map: BARREL_TEX, roughness: 0.85 });
+const PICKUP_GEO = new THREE.OctahedronGeometry(0.42);
+const PICKUP_COLORS = { fireRate: 0xffd23f, spread: 0x7bed5a };
+const PICKUP_LABELS = { fireRate: 'RATE UP', spread: 'SPREAD' };
+
+/**
+ * Floating HP counter backed by a CanvasTexture. The canvas is only redrawn
+ * when the value actually changes (never per frame).
+ */
+function makeHpLabel(worldHeight = 0.85) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(worldHeight * 2, worldHeight, 1);
+
+  let current = null;
+  function set(text) {
+    if (text === current) return;
+    current = text;
+    ctx.clearRect(0, 0, 128, 64);
+    ctx.font = '800 44px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.lineWidth = 8;
+    ctx.strokeText(text, 64, 34);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(text, 64, 34);
+    tex.needsUpdate = true;
+  }
+  return { sprite, set };
+}
+
+/**
+ * Destructible barrels with floating HP counters. Destroying a barrel drops a
+ * spinning weapon-upgrade pickup (fire rate or spread shot) that the squad
+ * collects by moving close to it.
+ */
+export class BarrelManager {
+  constructor(scene, effects, crowd, layout) {
+    this.effects = effects;
+    this.layout = layout;
+    this.crowd = crowd;
+    this.group = new THREE.Group();
+    scene.add(this.group);
+
+    this.barrels = [];
+    this.pickups = [];
+    this.onBarrelDestroyed = null; // set by main.js (scoring)
+
+    const cfg = SETTINGS.barrels;
+    this.barrelGeo = new THREE.CylinderGeometry(cfg.radius, cfg.radius * 1.08, cfg.height, 14);
+    for (const p of layout.barrels) this._spawnBarrel(p.x, p.z);
+  }
+
+  /** Barrel HP scales with the current stage. */
+  _barrelHp() {
+    const cfg = SETTINGS.barrels;
+    return Math.round(cfg.hp * (1 + (this.layout.stage - 1) * SETTINGS.stage.barrelHpPerStage));
+  }
+
+  _spawnBarrel(x, z) {
+    const cfg = SETTINGS.barrels;
+    const mesh = new THREE.Mesh(this.barrelGeo, BARREL_MAT);
+    mesh.position.set(x, cfg.height / 2, z);
+    mesh.rotation.y = Math.random() * Math.PI;
+    this.group.add(mesh);
+
+    const hp = this._barrelHp();
+    const hpLabel = makeHpLabel();
+    hpLabel.set(String(hp));
+    hpLabel.sprite.position.set(x, cfg.height + 0.75, z);
+    this.group.add(hpLabel.sprite);
+
+    this.barrels.push({ mesh, hp: hpLabel, hpLeft: hp, alive: true });
+  }
+
+  /** Bullet hit test. Returns true (and consumes the bullet) on a hit. */
+  hitTest(pos) {
+    const cfg = SETTINGS.barrels;
+    const r = cfg.radius + 0.25;
+    for (const b of this.barrels) {
+      if (!b.alive) continue;
+      const dx = pos.x - b.mesh.position.x;
+      const dz = pos.z - b.mesh.position.z;
+      if (dx * dx + dz * dz > r * r) continue;
+      if (pos.y < 0 || pos.y > cfg.height + 0.3) continue;
+      this._damage(b, cfg.bulletDamage);
+      return true;
+    }
+    return false;
+  }
+
+  _damage(b, amount) {
+    b.hpLeft -= amount;
+    this.effects.burst(b.mesh.position, 0xffcc66, 3, 0.4);
+    if (b.hpLeft <= 0) {
+      this._destroy(b);
+    } else {
+      b.hp.set(String(b.hpLeft)); // texture redraws only here
+    }
+  }
+
+  _destroy(b) {
+    b.alive = false;
+    if (this.onBarrelDestroyed) this.onBarrelDestroyed();
+    this.effects.burst(b.mesh.position, 0xff8844, 10, 0.8);
+    this.group.remove(b.mesh);
+    this.group.remove(b.hp.sprite);
+    b.hp.sprite.material.map.dispose();
+    b.hp.sprite.material.dispose();
+    this._spawnPickup(b.mesh.position.x, b.mesh.position.z);
+  }
+
+  _spawnPickup(x, z) {
+    const type = Math.random() < 0.5 ? 'fireRate' : 'spread';
+    const mat = new THREE.MeshStandardMaterial({
+      color: PICKUP_COLORS[type],
+      emissive: PICKUP_COLORS[type],
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+    });
+    const mesh = new THREE.Mesh(PICKUP_GEO, mat);
+    mesh.position.set(x, 1.0, z);
+    this.group.add(mesh);
+
+    const label = makeTextSprite(PICKUP_LABELS[type], {
+      worldHeight: 0.45,
+      color: type === 'fireRate' ? '#ffd23f' : '#a9ff8e',
+    });
+    label.position.set(x, 1.9, z);
+    this.group.add(label);
+
+    this.pickups.push({ mesh, mat, label, type, taken: false, t: Math.random() * 6 });
+  }
+
+  /** Remove all barrels/pickups and respawn the full set for a fresh run. */
+  reset() {
+    this._clearAll();
+    this._spawnAll();
+  }
+
+  /** Swap in a new stage layout and respawn everything with scaled HP. */
+  rebuild(layout) {
+    this.layout = layout;
+    this._clearAll();
+    this._spawnAll();
+  }
+
+  _clearAll() {
+    for (const b of this.barrels) {
+      this.group.remove(b.mesh);
+      this.group.remove(b.hp.sprite);
+      b.hp.sprite.material.map.dispose();
+      b.hp.sprite.material.dispose();
+    }
+    for (const p of this.pickups) {
+      this.group.remove(p.mesh);
+      this.group.remove(p.label);
+      p.mat.dispose();
+      p.label.material.map.dispose();
+      p.label.material.dispose();
+    }
+    this.barrels = [];
+    this.pickups = [];
+  }
+
+  _spawnAll() {
+    for (const p of this.layout.barrels) this._spawnBarrel(p.x, p.z);
+  }
+
+  update(dt, crowdCenter) {
+    const u = SETTINGS.upgrades;
+    for (const p of this.pickups) {
+      if (p.taken) continue;
+      p.t += dt;
+      p.mesh.rotation.y += u.spinSpeed * dt;
+      p.mesh.position.y = 1.0 + Math.sin(p.t * 2.2) * 0.15;
+      p.label.position.y = p.mesh.position.y + 0.9;
+
+      const dx = crowdCenter.x - p.mesh.position.x;
+      const dz = crowdCenter.z - p.mesh.position.z;
+      if (dx * dx + dz * dz < u.pickupRadius * u.pickupRadius) {
+        p.taken = true;
+        this.crowd.applyUpgrade(p.type);
+        this.effects.burst(p.mesh.position, PICKUP_COLORS[p.type], 8, 0.6);
+        this.group.remove(p.mesh);
+        this.group.remove(p.label);
+        p.mat.dispose();
+        p.label.material.map.dispose();
+        p.label.material.dispose();
+      }
+    }
+  }
+}
+
+// Shared enemy resources
+const ENEMY_BODY_GEO = new THREE.CapsuleGeometry(0.26, 0.5, 4, 10);
+const ENEMY_HEAD_GEO = new THREE.SphereGeometry(0.2, 12, 10);
+const ENEMY_SPIKE_GEO = new THREE.ConeGeometry(0.12, 0.45, 8);
+const ENEMY_BODY_MAT = new THREE.MeshStandardMaterial({ color: SETTINGS.enemies.bodyColor, roughness: 0.6 });
+const ENEMY_HEAD_MAT = new THREE.MeshStandardMaterial({ color: SETTINGS.enemies.headColor, roughness: 0.8 });
+
+function buildEnemy() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(ENEMY_BODY_GEO, ENEMY_BODY_MAT);
+  body.position.y = 0.55;
+  g.add(body);
+  const head = new THREE.Mesh(ENEMY_HEAD_GEO, ENEMY_HEAD_MAT);
+  head.position.y = 1.08;
+  g.add(head);
+  return g;
+}
+
+/**
+ * Enemy horde + boss manager. Red waves spawn ahead of the squad and march
+ * toward it; bullets damage them and contact resolves a 1-to-1 clash. The
+ * giant boss waits near the end of the bridge and takes sustained damage
+ * once the squad reaches it.
+ */
+export class EnemyManager {
+  constructor(scene, effects, crowd, layout) {
+    this.effects = effects;
+    this.crowd = crowd;
+    this.layout = layout;
+    this.group = new THREE.Group();
+    scene.add(this.group);
+
+    this.enemies = [];
+    this.boss = null;
+    this.onVictory = null; // set by main.js
+    this.onEnemyKilled = null; // set by main.js (scoring; bullet kills only)
+    this._bossFlashTimer = 0;
+
+    this._buildBoss();
+    this._resetWaves();
+  }
+
+  _resetWaves() {
+    this.waves = this.layout.waves.map((w) => ({ ...w, spawned: false }));
+  }
+
+  /**
+   * Build the stage boss. Visual variant and stats scale with the stage:
+   * 1 = red brute, 2 = armored twin-turret giant (wider engage range, 2-unit
+   * melee), 3+ = mega boss (bigger, crown + horns, faster unit drain).
+   */
+  _buildBoss() {
+    const cfg = SETTINGS.boss;
+    const stage = this.layout.stage;
+    const g = new THREE.Group();
+
+    // Stage scaling for HP and combat stats
+    const hp = Math.round(cfg.hp * (1 + (stage - 1) * SETTINGS.stage.bossHpPerStage));
+    let scale = cfg.scale;
+    let engageRadius = cfg.engageRadius;
+    let contactInterval = cfg.contactInterval;
+    let contactDamage = cfg.contactDamage;
+    let dps = cfg.dps;
+
+    // Visual variant per stage
+    const variant = stage === 1 ? 'brute' : stage === 2 ? 'twinTurret' : 'mega';
+    let mat;
+    if (variant === 'twinTurret') {
+      mat = new THREE.MeshStandardMaterial({ color: 0x7a1f2b, roughness: 0.35, metalness: 0.75 });
+      engageRadius *= SETTINGS.stage.twinTurretEngageFactor;
+      contactDamage = SETTINGS.stage.twinTurretContactDamage;
+    } else if (variant === 'mega') {
+      mat = new THREE.MeshStandardMaterial({ color: 0x8f1d1d, roughness: 0.5, metalness: 0.4 });
+      scale *= SETTINGS.stage.megaScaleFactor;
+      contactInterval *= SETTINGS.stage.megaContactIntervalFactor;
+      dps *= SETTINGS.stage.megaDpsFactor;
+    } else {
+      mat = new THREE.MeshStandardMaterial({ color: 0xc22b2b, roughness: 0.55 });
+    }
+
+    const body = new THREE.Mesh(ENEMY_BODY_GEO, mat);
+    body.position.y = 0.55;
+    g.add(body);
+    const head = new THREE.Mesh(ENEMY_HEAD_GEO, mat);
+    head.position.y = 1.18;
+    g.add(head);
+
+    if (variant === 'brute') {
+      for (const x of [-0.34, 0.34]) {
+        const spike = new THREE.Mesh(ENEMY_SPIKE_GEO, mat);
+        spike.position.set(x, 0.95, 0);
+        g.add(spike);
+      }
+    } else if (variant === 'twinTurret') {
+      // Dark armor plates on the chest and shoulders
+      const plateMat = new THREE.MeshStandardMaterial({ color: 0x3a3a44, roughness: 0.3, metalness: 0.85 });
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, 0.3), plateMat);
+      chest.position.set(0, 0.6, -0.18);
+      g.add(chest);
+      // Twin turrets: two cannons mounted on the shoulders, aimed forward
+      const turretGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.7, 10);
+      turretGeo.rotateX(Math.PI / 2);
+      for (const x of [-0.4, 0.4]) {
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.28), plateMat);
+        pad.position.set(x, 1.0, 0);
+        g.add(pad);
+        const turret = new THREE.Mesh(turretGeo, plateMat);
+        turret.position.set(x, 1.05, -0.3);
+        g.add(turret);
+      }
+    } else {
+      // Mega boss: horns plus a golden crown
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0x2b2b33, roughness: 0.4, metalness: 0.6 });
+      for (const x of [-0.3, 0.3]) {
+        const horn = new THREE.Mesh(ENEMY_SPIKE_GEO, hornMat);
+        horn.position.set(x, 1.35, 0);
+        horn.rotation.z = x > 0 ? -0.5 : 0.5;
+        g.add(horn);
+      }
+      const crownMat = new THREE.MeshStandardMaterial({
+        color: 0xffc93c,
+        roughness: 0.25,
+        metalness: 0.9,
+        emissive: 0x7a5a00,
+        emissiveIntensity: 0.35,
+      });
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.045, 8, 18), crownMat);
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 1.36;
+      g.add(band);
+      const crownSpikeGeo = new THREE.ConeGeometry(0.05, 0.16, 6);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const spike = new THREE.Mesh(crownSpikeGeo, crownMat);
+        spike.position.set(Math.cos(a) * 0.2, 1.45, Math.sin(a) * 0.2);
+        g.add(spike);
+      }
+    }
+
+    g.scale.setScalar(scale);
+    g.position.set(0, 0, this.layout.bossZ);
+    this.group.add(g);
+
+    const hpLabel = makeHpLabel(1.5);
+    hpLabel.set(String(hp));
+    hpLabel.sprite.position.set(0, 1.4 * scale + 1.0, this.layout.bossZ);
+    this.group.add(hpLabel.sprite);
+
+    this.boss = {
+      mesh: g,
+      mat,
+      variant,
+      hp: hpLabel,
+      hpLeft: hp,
+      hpMax: hp,
+      alive: true,
+      dmgTimer: contactInterval, // countdown to the next melee hit
+      engageRadius,
+      contactInterval,
+      contactDamage,
+      dps,
+      hitRadius: 1.6 * (scale / cfg.scale), // generous hit radius around the giant body
+      hitMaxY: 6 * (scale / cfg.scale),
+    };
+  }
+
+  _spawnEnemy(x, z) {
+    const mesh = buildEnemy();
+    mesh.position.set(x, 0, z);
+    this.group.add(mesh);
+    const hp = SETTINGS.enemies.hp + (this.layout.stage - 1) * SETTINGS.stage.enemyHpPerStage;
+    this.enemies.push({ mesh, hpLeft: hp, alive: true });
+  }
+
+  _removeEnemy(e) {
+    e.alive = false;
+    this.group.remove(e.mesh);
+  }
+
+  /** True when a z coordinate falls inside one of the bridge divider sections. */
+  _inDividerSection(z) {
+    for (const sec of SETTINGS.bridge.dividerSections) {
+      if (z <= sec.zStart && z >= sec.zEnd) return true;
+    }
+    return false;
+  }
+
+  /** True when (x, z) overlaps a gate panel or barrel — keep the carpet clear. */
+  _nearObstacle(x, z) {
+    for (const g of this.layout.gates) {
+      if (Math.abs(z - g.z) < 1.4) return true;
+    }
+    for (const b of this.layout.barrels) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      if (dx * dx + dz * dz < 1.0) return true;
+    }
+    return false;
+  }
+
+  /** True when x falls in the wave's lateral gap band (tactical corridor). */
+  _inLateralGap(x, style) {
+    if (!style) return false;
+    const w = SETTINGS.enemies.gaps.width;
+    const carpet = SETTINGS.enemies.carpet;
+    if (style === 'left') return x < carpet.xMin + w;
+    if (style === 'right') return x > carpet.xMax - w;
+    if (style === 'center') return Math.abs(x) < w / 2;
+    return false;
+  }
+
+  /** Bullet hit test against enemy soldiers. Consumes the bullet on a hit. */
+  hitTest(pos) {
+    const cfg = SETTINGS.enemies;
+    const r = 0.55;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const dx = pos.x - e.mesh.position.x;
+      const dz = pos.z - e.mesh.position.z;
+      if (dx * dx + dz * dz > r * r) continue;
+      if (pos.y < 0 || pos.y > 1.3) continue;
+      e.hpLeft -= cfg.bulletDamage;
+      this.effects.hitFlash(pos);
+      if (e.hpLeft <= 0) {
+        this.effects.burst(e.mesh.position, 0xff6655, 8, 0.6);
+        this._removeEnemy(e);
+        if (this.onEnemyKilled) this.onEnemyKilled();
+      }
+      return true;
+    }
+
+    // The boss takes bullet damage too (weapon upgrades matter in the fight)
+    const boss = this.boss;
+    if (boss && boss.alive) {
+      const bdx = pos.x - boss.mesh.position.x;
+      const bdz = pos.z - boss.mesh.position.z;
+      if (bdx * bdx + bdz * bdz < boss.hitRadius * boss.hitRadius && pos.y > 0 && pos.y < boss.hitMaxY) {
+        boss.hpLeft -= cfg.bulletDamage;
+        this.effects.hitFlash(pos);
+        if (boss.hpLeft <= 0) {
+          this._defeatBoss();
+        } else {
+          boss.hp.set(String(Math.ceil(boss.hpLeft)));
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  update(dt, crowdCenter) {
+    const cfg = SETTINGS.enemies;
+
+    // Carpet spawning: trigger when the squad marches past the wave's z.
+    // Enemies deploy as dense stationary blocks at a fixed z spanning the
+    // usable bridge width, all sharing the module-level geometry/materials.
+    // The pad lane (x > carpet.xMax), center-divider strips, gates and
+    // barrels stay clear. Tactical gaps (from level.js wave data): every
+    // `gapEvery`-th row is left empty (Z breathing gap) and the wave's
+    // lateral corridor (`gapStyle`) cuts through all of its rows.
+    const carpet = cfg.carpet;
+    const dividerKeepOut = SETTINGS.bridge.dividerHalfWidth + 0.35;
+    for (const wave of this.waves) {
+      if (wave.spawned || crowdCenter.z > wave.triggerZ) continue;
+      wave.spawned = true;
+      const f = cfg.formation;
+      const baseZ = wave.triggerZ - cfg.waveLead;
+      for (let r = 0; r < wave.rows; r++) {
+        if (wave.gapEvery > 0 && r % wave.gapEvery === wave.gapEvery - 1) continue;
+        const z = baseZ - r * f.rowSpacing;
+        const inDivider = this._inDividerSection(z);
+        for (let x = carpet.xMin; x <= carpet.xMax + 0.001; x += f.colSpacing) {
+          if (inDivider && Math.abs(x) < dividerKeepOut) continue;
+          if (this._inLateralGap(x, wave.gapStyle)) continue;
+          if (this._nearObstacle(x, z)) continue;
+          this._spawnEnemy(x, z);
+        }
+      }
+    }
+
+    // Cull dead entries and enemies far behind the squad so hit tests stay
+    // cheap over a long carpet run
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e.alive) {
+        this.enemies.splice(i, 1);
+      } else if (e.mesh.position.z > crowdCenter.z + 25) {
+        this._removeEnemy(e);
+        this.enemies.splice(i, 1);
+      }
+    }
+
+    // Stationary (speed 0): enemies hold their ground but still turn to face
+    // the squad; contact resolves a 1-to-1 clash
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const dx = crowdCenter.x - e.mesh.position.x;
+      const dz = crowdCenter.z - e.mesh.position.z;
+      const d = Math.hypot(dx, dz) || 0.0001;
+      e.mesh.position.x += (dx / d) * cfg.speed * dt;
+      e.mesh.position.z += (dz / d) * cfg.speed * dt;
+      e.mesh.rotation.y = Math.atan2(dx, dz);
+
+      if (d < cfg.clashRadius) {
+        this.effects.burst(e.mesh.position, 0xff6655, 6, 0.55);
+        this._removeEnemy(e);
+        this.crowd.loseSoldier();
+      }
+    }
+
+    this._updateBoss(dt, crowdCenter);
+  }
+
+  _updateBoss(dt, crowdCenter) {
+    const boss = this.boss;
+    if (!boss.alive) return;
+
+    const dx = crowdCenter.x - boss.mesh.position.x;
+    const dz = crowdCenter.z - boss.mesh.position.z;
+    if (Math.hypot(dx, dz) > boss.engageRadius) return;
+
+    // Melee: pop soldiers every contactInterval while engaged
+    boss.dmgTimer -= dt;
+    if (boss.dmgTimer <= 0) {
+      boss.dmgTimer += boss.contactInterval;
+      for (let i = 0; i < boss.contactDamage; i++) this.crowd.loseSoldier();
+    }
+
+    // Sustained melee damage while the squad is on top of the boss
+    boss.hpLeft -= boss.dps * dt;
+    this._bossFlashTimer -= dt;
+    if (this._bossFlashTimer <= 0) {
+      this._bossFlashTimer = 0.12;
+      this.effects.hitFlash(
+        new THREE.Vector3(
+          boss.mesh.position.x + (Math.random() - 0.5) * 2,
+          1.5 + Math.random() * 2.5,
+          boss.mesh.position.z + (Math.random() - 0.5) * 2
+        )
+      );
+    }
+
+    if (boss.hpLeft <= 0) {
+      this._defeatBoss();
+    } else {
+      boss.hp.set(String(Math.ceil(boss.hpLeft)));
+    }
+  }
+
+  _defeatBoss() {
+    const boss = this.boss;
+    boss.alive = false;
+    this.effects.burst(boss.mesh.position, 0xff5533, 18, 1.3);
+    this.effects.burst(boss.mesh.position, 0xffcc44, 12, 1.0);
+    this._disposeBoss();
+    if (this.onVictory) this.onVictory();
+  }
+
+  /** Remove the boss mesh + HP label and free its per-build GPU resources. */
+  _disposeBoss() {
+    const boss = this.boss;
+    this.group.remove(boss.mesh);
+    this.group.remove(boss.hp.sprite);
+    boss.hp.sprite.material.map.dispose();
+    boss.hp.sprite.material.dispose();
+    // All boss materials are per-build; geometries may be shared module-level
+    // resources (body/head/spike), so only dispose the unique ones.
+    const mats = new Set();
+    boss.mesh.traverse((obj) => {
+      if (obj.geometry && obj.geometry !== ENEMY_BODY_GEO && obj.geometry !== ENEMY_HEAD_GEO && obj.geometry !== ENEMY_SPIKE_GEO) {
+        obj.geometry.dispose();
+      }
+      if (!obj.material) return;
+      const list = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of list) mats.add(m);
+    });
+    for (const m of mats) m.dispose();
+  }
+
+  /** Wipe the run clean: remove enemies, respawn waves and the boss. */
+  reset() {
+    for (const e of this.enemies) this.group.remove(e.mesh);
+    this.enemies = [];
+    this._resetWaves();
+    this._bossFlashTimer = 0;
+
+    if (!this.boss.alive) {
+      this._buildBoss(); // rebuild the defeated boss
+    } else {
+      this.boss.hpLeft = this.boss.hpMax;
+      this.boss.dmgTimer = this.boss.contactInterval;
+      this.boss.hp.set(String(this.boss.hpLeft));
+    }
+  }
+
+  /** Swap in a new stage layout: fresh waves, new boss variant, full reset. */
+  rebuild(layout) {
+    this.layout = layout;
+    for (const e of this.enemies) this.group.remove(e.mesh);
+    this.enemies = [];
+    this._resetWaves();
+    this._bossFlashTimer = 0;
+    if (this.boss.alive) this._disposeBoss();
+    this._buildBoss();
+  }
+}
