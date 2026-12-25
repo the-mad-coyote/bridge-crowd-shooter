@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '0.8.0';
+export const GAME_VERSION = '0.9.0';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -149,6 +149,20 @@ export const SETTINGS = {
     // is left empty (Z breathing gap), and each wave's lateral corridor
     // (`styles` cycled per wave) cuts through all of its rows.
     gaps: { everyRows: 4, width: 1.7, styles: ['left', 'center', 'right'] },
+    // Animated 3D alien model (character-alien.glb, loaded once at startup).
+    // Only enemies within `range` |Δz| of the squad get a skeleton-safe clone
+    // + AnimationMixer (capped at `maxActive` concurrent skinned meshes);
+    // distant enemies stay on the cheap instanced primitives until they enter
+    // range, keeping the frame rate smooth. Falls back to the red primitives
+    // if the .glb fails to load.
+    model: {
+      url: '/models/character-alien.glb',
+      range: 120, // engagement range for animated skinned models
+      height: 1.35, // target world height (matches the primitive enemy soldiers)
+      maxActive: 120, // concurrent skinned clones + mixers (120 FPS budget)
+      idleClip: 'idle',
+      walkClip: 'walk',
+    },
   },
   boss: {
     baseZ: -1900, // stage 1 boss position; pushed back by stage.bridgeLengthPerStage per stage

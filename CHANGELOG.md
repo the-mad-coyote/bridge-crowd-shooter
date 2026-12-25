@@ -3,6 +3,23 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [0.9.0]
+- **Feature:** enemy soldiers within engagement range (`enemies.model.range`,
+  |Δz| < 120 of the squad) now render as animated 3D alien models loaded once
+  at startup from `/models/character-alien.glb` (which references
+  `Textures/colormap.png` relative to `/models/`). Each in-range enemy gets a
+  skeleton-safe `SkeletonUtils.clone()` scaled/oriented to match the primitive
+  soldier (facing +Z toward the squad) and plays the `idle` clip (falling back
+  to `walk`) via `THREE.AnimationMixer` from a randomized time offset, so the
+  ranks move naturally instead of in robotic unison.
+- **Perf:** `AnimationMixer` updates and visible skinned meshes exist only for
+  enemies inside the engagement range (capped at `enemies.model.maxActive`
+  concurrent clones); distant enemies stay culled/hidden as skinned meshes and
+  keep the cheap two-draw-call instanced primitive rendering until they enter
+  range, preserving smooth 120 FPS over the full-bridge horde.
+- **Fallback:** if the `.glb` fails to load, the game cleanly falls back to the
+  existing red primitive instanced meshes with no visual or gameplay change.
+
 ## [0.8.0]
 - **Change:** the entire stage enemy carpet now spawns and renders up front —
   red hordes stretch from the squad all the way into the horizon fog from the

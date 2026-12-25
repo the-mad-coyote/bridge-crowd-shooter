@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SETTINGS } from './settings.js';
 import { makeBarrelTexture, makeTextSprite } from './utils.js';
 
@@ -217,6 +219,40 @@ const ENEMY_HEAD_MAT = new THREE.MeshStandardMaterial({ color: SETTINGS.enemies.
 const ENEMY_BODY_Y = 0.55;
 const ENEMY_HEAD_Y = 1.08;
 
+// --- Animated alien enemy model (loaded ONCE at startup) -------------------------
+// The .glb references Textures/colormap.png relative to /models/ (resolved by
+// GLTFLoader against the glb URL) and contains SkinnedMesh parts with 'idle'
+// and 'walk' animation clips. If the load fails, `alienState.failed` flips and
+// the game falls back cleanly to the existing red primitive instanced meshes.
+const alienState = {
+  template: null, // loaded scene (never added to the render graph directly)
+  clips: [], // animation clips ('idle', 'walk', ...)
+  scale: 1, // uniform scale matching the primitive enemy height
+  baseY: 0, // y offset so the model stands on the deck (y = 0)
+  failed: false,
+};
+
+const alienReady = new Promise((resolve) => {
+  new GLTFLoader().load(
+    SETTINGS.enemies.model.url,
+    (gltf) => {
+      // Normalize the template so clones match the existing enemy size.
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const height = Math.max(box.max.y - box.min.y, 1e-4);
+      alienState.template = gltf.scene;
+      alienState.clips = gltf.animations || [];
+      alienState.scale = SETTINGS.enemies.model.height / height;
+      alienState.baseY = -box.min.y * alienState.scale;
+      resolve();
+    },
+    undefined,
+    () => {
+      alienState.failed = true; // keep the red primitive fallback
+      resolve();
+    }
+  );
+});
+
 // Scratch objects for instanced matrix writes — zero per-frame allocation
 const _mat4 = new THREE.Matrix4();
 const _quat = new THREE.Quaternion();
@@ -254,6 +290,14 @@ export class EnemyManager {
     this.onVictory = null; // set by main.js
     this.onEnemyKilled = null; // set by main.js (scoring; bullet kills only)
     this._bossFlashTimer = 0;
+
+    // Animated alien models: only enemies within the engagement range get a
+    // skeleton-safe clone + AnimationMixer (120 FPS budget — distant enemies
+    // stay on the two cheap instanced primitive meshes until they enter range).
+    this.modelGroup = new THREE.Group();
+    this.group.add(this.modelGroup);
+    this.activeModels = new Map(); // enemy -> { wrap, mixer }
+    alienReady.then(() => this._syncAlienModels(this._squadZ, 0));
 
     this._buildBoss();
     this._resetWaves();
@@ -321,6 +365,7 @@ export class EnemyManager {
 
   /** Remove both instanced meshes and the enemy list (geometry/material are shared). */
   _clearEnemies() {
+    for (const e of [...this.activeModels.keys()]) this._despawnAlienModel(e);
     for (const inst of [this.bodyInst, this.headInst]) {
       if (!inst) continue;
       this.group.remove(inst);
@@ -353,6 +398,85 @@ export class EnemyManager {
   _removeEnemy(e) {
     e.alive = false;
     this._hideEnemy(e);
+  }
+
+  // --- Animated alien model management ------------------------------------------
+
+  /**
+   * Spawn one skeleton-safe alien clone for an enemy. `SkeletonUtils.clone`
+   * deep-clones the SkinnedMesh hierarchy (cloned bones + retargeted skeleton)
+   * while sharing geometries/materials/textures with the template. The clone is
+   * scaled to the configured enemy height, stands on the deck, faces `rotY`
+   * (+Z toward the incoming squad at rotY = 0) and plays the 'idle' clip
+   * (falling back to 'walk', then any clip) from a RANDOM time offset so the
+   * ranks never animate in robotic unison.
+   */
+  _spawnAlienModel(e) {
+    const cfg = SETTINGS.enemies.model;
+    const wrap = new THREE.Group();
+    wrap.position.set(e.x, 0, e.z);
+    wrap.rotation.y = e.rotY;
+    const body = skeletonClone(alienState.template); // skeleton-safe deep clone
+    body.scale.setScalar(alienState.scale);
+    body.position.y = alienState.baseY;
+    wrap.add(body);
+    this.modelGroup.add(wrap);
+
+    let mixer = null;
+    const clip =
+      alienState.clips.find((c) => c.name === cfg.idleClip) ||
+      alienState.clips.find((c) => c.name === cfg.walkClip) ||
+      alienState.clips[0] ||
+      null;
+    if (clip) {
+      mixer = new THREE.AnimationMixer(body);
+      const action = mixer.clipAction(clip);
+      action.play();
+      action.time = Math.random() * clip.duration; // desynchronize the horde
+    }
+    this.activeModels.set(e, { wrap, mixer });
+    this._hideEnemy(e); // the skinned model replaces this enemy's primitives
+  }
+
+  /** Despawn an alien clone. Geometries/materials/textures are template-shared — never disposed. */
+  _despawnAlienModel(e) {
+    const m = this.activeModels.get(e);
+    if (!m) return;
+    this.activeModels.delete(e);
+    if (m.mixer) m.mixer.stopAllAction();
+    this.modelGroup.remove(m.wrap);
+  }
+
+  /**
+   * Keep the set of animated models in sync with the engagement range:
+   *  - enemies that died or left `model.range` lose their clone + mixer (and
+   *    hand their instanced primitive back),
+   *  - enemies that entered the range gain a clone + mixer while the
+   *    `maxActive` cap allows (nearest-first by list order),
+   *  - surviving mixers advance by `dt` and re-face the squad.
+   * While the .glb is still loading (or failed), this is a no-op and the red
+   * instanced primitives render everything — the clean fallback path.
+   */
+  _syncAlienModels(squadZ, dt) {
+    if (!alienState.template) return;
+    const cfg = SETTINGS.enemies.model;
+
+    for (const [e, m] of this.activeModels) {
+      if (!e.alive || Math.abs(e.z - squadZ) >= cfg.range) {
+        this._despawnAlienModel(e);
+        if (e.alive) this._writeEnemyMatrix(e); // back to instanced rendering
+        continue;
+      }
+      if (m.mixer) m.mixer.update(dt);
+      m.wrap.rotation.y = e.rotY; // keep facing the squad
+    }
+
+    for (const e of this.enemies) {
+      if (this.activeModels.size >= cfg.maxActive) break;
+      if (!e.alive || this.activeModels.has(e)) continue;
+      if (Math.abs(e.z - squadZ) >= cfg.range) continue;
+      this._spawnAlienModel(e);
+    }
   }
 
   /**
@@ -584,6 +708,10 @@ export class EnemyManager {
         this.crowd.loseSoldier();
       }
     }
+
+    // Animated alien models for the engagement range only (skinned clones +
+    // mixers); everything else stays on the cheap instanced primitives.
+    this._syncAlienModels(crowdCenter.z, dt);
 
     // Upload instance matrix changes (kills, clashes, facing updates)
     if (this._matrixDirty) {
