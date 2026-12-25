@@ -23,7 +23,7 @@ Build: `npm run build` · Dev: `npm run dev`
 | `src/effects.js` | `Effects`: additive sprite particle pool — `burst()`, `pickupBurst()` (upward pickup pop), `hitFlash()`, `reset()` |
 | `src/bridge.js` | `Bridge(scene, cfg)`: deck/railings/dividers geometry, animated water plane, gradient sky; `dispose()` frees all GPU resources |
 | `src/level.js` | `buildLevelLayout(stage)`: procedural gate/barrel/wave spawn lists across the full bridge length for that stage |
-| `src/pads.js` | `PadTrack`: "+1" pad conveyor along the right edge (instanced pads, instant hide on pickup, squad-hitbox touch → `crowd.addSoldiers(1)` + `effects.pickupBurst()`); `rebuild(bossZ)` |
+| `src/pads.js` | `PadTrack`: "+1" pad conveyor along the right edge (instanced upright plates, instant hide on pickup, squad-hitbox touch → `crowd.addSoldiers(1)` + `effects.pickupBurst()`); `rebuild(bossZ)` |
 
 ## 2. Key Public Methods & State
 
@@ -72,7 +72,7 @@ Build: `npm run build` · Dev: `npm run dev`
 - Returns `{ stage, bossZ, gates, barrels, waves }`: hand-placed divider gates + procedural gate pairs every `gates.procedural.spacing` (values scale with progress, every 3rd is x2), one barrel every `barrels.procedural.spacing` cycling lateral offsets, and a dense stationary enemy carpet — blocks every `enemies.carpet.spacing` from `carpet.startZ` to `bossZ + carpet.endZOffset`, `rows` deep per block (scales by `SETTINGS.stage.waveSizePerStage` per stage), each wave tagged with its tactical-gap pattern (`gapEvery` + `gapStyle` cycled from `enemies.gaps.styles`). All lists end `endZOffset` units before `bossZ` (= `bossZForStage(stage)`).
 
 ### pads.js — `PadTrack(scene, effects, crowd, bossZ = SETTINGS.boss.baseZ)`
-- Two `InstancedMesh`es (pad base + "+1" canvas-texture label) cover the whole bridge; pads at `SETTINGS.pads.x` (right edge), every `spacing` from `startZ` to `bossZ + endZOffset` (generation lives in `_build(bossZ)`).
+- Two `InstancedMesh`es cover the whole bridge: the base is a thin **upright plate** (`size × size × 0.12`, standing on the deck at `y = size/2`, large face perpendicular to Z so the front faces the incoming squad) and the "+1" canvas-texture label is a vertical plane floating just in front of the plate's +Z face. Pads sit at `SETTINGS.pads.x` (right edge), every `spacing` from `startZ` to `bossZ + endZOffset` (generation lives in `_build(bossZ)`).
 - `update(dt, crowdCenter)`: sliding cursor skips pads behind the formation; a pad is collected immediately when it enters the squad-center hitbox (`SETTINGS.pads.squadRadius`, x/z) or comes within `TOUCH_RADIUS` of any soldier → `pad.collected = true` (one-shot guard), instance matrices written at scale 0 so the pad disappears instantly (no fade/pop animation) + `effects.pickupBurst()` (blue upward particles) + `crowd.addSoldiers(1)`. `reset()` restores all pads; `rebuild(bossZ)` disposes both InstancedMeshes (geometry/material/label map) then rebuilds + resets.
 
 ### projectiles.js — `ProjectileSystem(scene)`

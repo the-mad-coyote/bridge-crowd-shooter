@@ -24,8 +24,10 @@ function makePlusOneTexture() {
 
 /**
  * Conveyor track of blue "+1" pads along the right edge of the bridge.
- * Two InstancedMeshes (pad base + floating label) cover the whole level;
- * touching a pad hides it instantly (particle burst + one soldier added).
+ * Each pad is a thin upright plate standing on the deck, front face turned
+ * toward the incoming squad; two InstancedMeshes (plate base + front-face
+ * label) cover the whole level. Touching a pad hides it instantly
+ * (particle burst + one soldier added).
  */
 export class PadTrack {
   constructor(scene, effects, crowd, bossZ = SETTINGS.boss.baseZ) {
@@ -56,7 +58,9 @@ export class PadTrack {
     }
     const count = this.pads.length;
 
-    const baseGeo = new THREE.BoxGeometry(cfg.size, 0.12, cfg.size);
+    // Thin upright plate: size × size face perpendicular to Z, 0.12 thick —
+    // stands on the deck like a glowing blue signboard facing the squad.
+    const baseGeo = new THREE.BoxGeometry(cfg.size, cfg.size, 0.12);
     const baseMat = new THREE.MeshStandardMaterial({
       color: cfg.color,
       emissive: cfg.color,
@@ -65,8 +69,8 @@ export class PadTrack {
     });
     this.baseMesh = new THREE.InstancedMesh(baseGeo, baseMat, count);
 
+    // Label plane faces +Z by default — upright on the plate's front face
     const labelGeo = new THREE.PlaneGeometry(cfg.size * 0.85, cfg.size * 0.85);
-    labelGeo.rotateX(-Math.PI / 2);
     const labelMat = new THREE.MeshBasicMaterial({
       map: makePlusOneTexture(),
       transparent: true,
@@ -97,11 +101,17 @@ export class PadTrack {
   /** Write the instance matrices for one pad (scale 0 = hidden). */
   _writeMatrix(pad, scale, lift) {
     const d = this._dummy;
-    d.position.set(pad.x, 0.06 + lift, pad.z);
+    // Upright plate: center at y = size/2 so its bottom edge sits cleanly on
+    // the deck (deck top is y = 0) without clipping into it.
+    const plateY = SETTINGS.pads.size / 2 + lift;
+    d.position.set(pad.x, plateY, pad.z);
     d.scale.setScalar(scale);
     d.updateMatrix();
     this.baseMesh.setMatrixAt(pad.index, d.matrix);
-    d.position.y = 0.2 + lift;
+    // "+1" label floats just in front of the plate's +Z face — the face
+    // turned toward the incoming squad
+    d.position.y = plateY;
+    d.position.z = pad.z + 0.07;
     d.updateMatrix();
     this.labelMesh.setMatrixAt(pad.index, d.matrix);
   }

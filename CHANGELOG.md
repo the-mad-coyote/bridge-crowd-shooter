@@ -3,6 +3,14 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [0.7.2]
+- **Style:** "+1" conveyor pads now stand upright — thin glowing blue
+  vertical plates on the bridge deck instead of flat floor tiles. Each
+  plate faces the incoming squad (+Z), sits cleanly on the deck
+  (`y = size / 2`, no clipping), and the "+1" label renders upright on its
+  front face. Pickup hitbox and disappear-on-contact particle burst are
+  unchanged.
+
 ## [0.7.1]
 - **Fix:** instant railing release — `targetX` is now clamped to the active
   lane bounds (`_laneBoundsAt`) on every pointer move and every frame,

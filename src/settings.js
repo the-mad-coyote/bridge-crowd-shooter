@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '0.7.1';
+export const GAME_VERSION = '0.7.2';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
