@@ -1,37 +1,50 @@
 // v1.3.0: glowing red alien eyes for night mode. The alien head glb carries
 // three flat octagonal eye fans baked into head-mesh (all verts skinned to
 // the 'head' bone, weight 1.0, so head-mesh local space == head-bone space).
-// The overlay re-uses these exact triangles: |z − 0.1596| < 0.002 and
-// y ∈ [0.45, 0.545] selects exactly 18 triangles (3 eyes × 6-tri fans,
-// bbox x ∈ [−0.100, 0.100]). Kept dependency-free (no enemyModels import)
-// so the loaders can pass geometry/material explicitly — no import cycles.
+// The overlay re-uses these exact triangles: |z − 0.1596| < 0.002,
+// y ∈ [0.45, 0.545] and x ∈ [−0.11, 0.11] selects exactly the 3 eye fans
+// (bbox x ∈ [−0.100, 0.100]). v1.3.1: head-mesh is an INDEXED geometry, so
+// the filter walks the index buffer (raw position triples would miss the
+// eye triangles entirely → eyes stayed yellow). Kept dependency-free (no
+// enemyModels import) so the loaders can pass geometry/material explicitly
+// — no import cycles.
 import * as THREE from 'three';
 
 const EYE_Z = 0.1596;
 const EYE_Z_TOL = 0.002;
+const EYE_X_MIN = -0.11;
+const EYE_X_MAX = 0.11;
 const EYE_Y_MIN = 0.45;
 const EYE_Y_MAX = 0.545;
-const EYE_LIFT = 0.0015; // nudge off the face surface — no z-fighting
+const EYE_LIFT = 0.004; // nudge off the face surface — no z-fighting/occlusion
 
 /**
- * Extract the 18 baked eye-fan triangles from head-mesh into a standalone
- * geometry that stays in head-mesh local space (== head-bone space). A
- * small +Z lift avoids z-fighting with the face surface. Returns null when
- * the filter matches nothing (unexpected glb).
+ * Extract the baked eye-fan triangles from head-mesh into a standalone
+ * geometry that stays in head-mesh local space (== head-bone space). Handles
+ * both indexed and non-indexed geometries (character-alien.glb's head-mesh
+ * is indexed). A small +Z lift avoids z-fighting with the face surface.
+ * Returns null when the filter matches nothing (unexpected glb).
  */
 export function extractAlienEyes(headMesh) {
   const pos = headMesh.geometry.getAttribute('position');
-  if (!pos) return null;
+  if (!pos || pos.count === 0) return null;
+  const index = headMesh.geometry.getIndex();
+  const triCount = index ? index.count / 3 : pos.count / 3;
   const verts = [];
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const c = new THREE.Vector3();
   const inEye = (v) =>
-    Math.abs(v.z - EYE_Z) < EYE_Z_TOL && v.y >= EYE_Y_MIN && v.y <= EYE_Y_MAX;
-  for (let i = 0; i + 2 < pos.count; i += 3) {
-    a.fromBufferAttribute(pos, i);
-    b.fromBufferAttribute(pos, i + 1);
-    c.fromBufferAttribute(pos, i + 2);
+    Math.abs(v.z - EYE_Z) < EYE_Z_TOL &&
+    v.x >= EYE_X_MIN && v.x <= EYE_X_MAX &&
+    v.y >= EYE_Y_MIN && v.y <= EYE_Y_MAX;
+  for (let t = 0; t < triCount; t++) {
+    const ia = index ? index.getX(t * 3) : t * 3;
+    const ib = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+    const ic = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+    a.fromBufferAttribute(pos, ia);
+    b.fromBufferAttribute(pos, ib);
+    c.fromBufferAttribute(pos, ic);
     if (inEye(a) && inEye(b) && inEye(c)) verts.push(a.clone(), b.clone(), c.clone());
   }
   if (verts.length === 0) return null;

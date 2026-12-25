@@ -3,6 +3,18 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.3.1]
+- **Fix:** alien eyes now actually glow red in night mode — `src/enemies/
+  enemyEyes.js` walked the raw position buffer of `head-mesh` as if it were
+  non-indexed, but `character-alien.glb`'s head-mesh is an **indexed**
+  geometry, so the eye-triangle filter matched nothing and the overlay was
+  never built (eyes stayed yellow). The extractor now walks the index buffer
+  (with a non-indexed fallback), adds an x ∈ [−0.11, 0.11] bound alongside
+  the z/y filters, and guards `position.count > 0`.
+- **Fix:** eye overlay +Z lift raised 0.0015 → 0.004 (unscaled model space)
+  so the red fans sit cleanly in front of the yellow head surface with no
+  z-fighting or face occlusion.
+
 ## [1.3.0]
 - **Feature:** day/night theme system — `src/theme.js` (`THEME_PRESETS`,
   `ThemeManager`) with day/night/system modes (persisted in `localStorage`
