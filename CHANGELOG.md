@@ -3,6 +3,20 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [0.7.1]
+- **Fix:** instant railing release — `targetX` is now clamped to the active
+  lane bounds (`_laneBoundsAt`) on every pointer move and every frame,
+  instead of accumulating overshoot outside the bridge bounds and unwinding
+  with ~1 s of dead-zone lag when steering away from a railing.
+- **Fix:** visual wall squish against outer railings and center dividers —
+  the formation is anchored at the squad center and every soldier's world X
+  (`center.x + slot.x`) is clamped inside `[minX + soldierRadius, maxX −
+  soldierRadius]`. Whenever soldiers get pushed inward against a wall, their
+  Z offsets (`slot.z`) are redistributed proportionally to the push (capped
+  by `crowd.maxZStretch`), so the circular squad visibly flattens into a
+  dense vertical column along the railing / divider. Replaces the old
+  whole-formation squeeze + `packX` re-pack.
+
 ## [0.7.0]
 - **Fix:** squad squish against bridge railings and center dividers — when the
   squeezed formation exactly filled a divider lane, the re-pack fallback

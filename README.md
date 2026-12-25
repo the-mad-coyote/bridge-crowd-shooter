@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v0.7.0 · Vite + vanilla ES modules + three.js
+**Version:** v0.7.1 · Vite + vanilla ES modules + three.js
 
 Cross the bridge, grow your squad with "+1" pads and gates, mow down the
 stationary enemy horde and defeat the stage boss. Clear a stage to carry your

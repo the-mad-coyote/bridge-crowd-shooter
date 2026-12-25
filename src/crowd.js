@@ -169,19 +169,27 @@ export class Crowd {
   /** Horizontal drag in screen pixels. */
   steerByDrag(dxPixels) {
     this.targetX += dxPixels * SETTINGS.crowd.dragSensitivity;
+    // Clamp immediately on every pointer move: overshoot past a railing must
+    // never accumulate, or steering away from the railing would spend ~1s
+    // unwinding the stale overshoot (dead-zone lag).
+    const bounds = this._laneBoundsAt(this.center.z);
+    this.targetX = clamp(this.targetX, bounds.minX, bounds.maxX);
   }
 
   update(dt) {
     const c = SETTINGS.crowd;
-    const b = SETTINGS.bridge;
-    const limit = b.width / 2 - c.edgeMargin;
     const prevZ = this.center.z;
 
     // Keyboard steering feeds into the same target position
     if (this.keyDir !== 0) {
       this.targetX += this.keyDir * c.keySteerSpeed * dt;
     }
-    this.targetX = clamp(this.targetX, -limit, limit);
+    // Clamp the steering target to the active lane bounds every frame (and in
+    // steerByDrag) so dragging past a railing never accumulates overshoot —
+    // steering away from a railing responds instantaneously, with zero
+    // dead-zone lag.
+    let bounds = this._laneBoundsAt(this.center.z);
+    this.targetX = clamp(this.targetX, bounds.minX, bounds.maxX);
 
     // Smoothly slide the squad center toward the target
     const lerp = 1 - Math.exp(-10 * dt);
@@ -194,12 +202,11 @@ export class Crowd {
     // Lane dividers: lock into the entered lane, block clipping through
     this._updateLaneLock(prevZ);
 
+    // Re-read the bounds after the lane lock (laneSide may have just changed).
     // Generalized lane bounds: the outer railings always apply; inside a
     // divider section the locked lane's divider side closes the other edge.
-    // When the active lane is narrower than the formation, squeeze it
-    // laterally (the squad presses against the railing / divider) and stretch
-    // it along Z so it keeps covering the same ground.
-    const bounds = this._laneBoundsAt(this.center.z);
+    // These are soldier-center limits — the rail inner face ∓ soldierRadius.
+    bounds = this._laneBoundsAt(this.center.z);
     const avail = Math.max(0.001, bounds.maxX - bounds.minX);
     let fMinX = 0;
     let fMaxX = 0;
@@ -209,30 +216,33 @@ export class Crowd {
     }
     const squeeze = Math.min(1, avail / Math.max(0.001, fMaxX - fMinX));
     const zStretch = squeeze < 1 ? Math.min(c.maxZStretch, 1 / squeeze) : 1;
-    // Re-pack: slide the formation inside the lane so it presses against walls
-    const lo = bounds.minX - fMinX * squeeze;
-    const hi = bounds.maxX - fMaxX * squeeze;
-    // When the squeezed formation exactly fills the lane, lo/hi collapse and
-    // can cross by a floating-point hair. Fall back to the midpoint of the
-    // collapsed interval — that centers the formation's bounding box (not its
-    // origin: partial hex rings are laterally asymmetric), so the squad still
-    // presses against both the railing and the divider instead of floating
-    // in the middle of the lane.
-    const packX = lo > hi ? (lo + hi) / 2 : clamp(this.center.x, lo, hi);
 
-    // Position soldiers on their formation slots (with scale-in pop)
+    // Position soldiers on their formation slots (with scale-in pop).
+    // Visual wall squish: the formation is anchored at the squad center and
+    // every soldier's world X (center.x + slot.x) is clamped inside the
+    // active lane [minX + soldierRadius, maxX - soldierRadius] — the bounds
+    // above already include the radius. Whenever a soldier gets pushed
+    // inward against a wall, its Z offset is redistributed proportionally to
+    // the push (capped by crowd.maxZStretch) so the circular squad visibly
+    // flattens into a dense vertical column along the railing / divider.
     const half = SETTINGS.bridge.dividerHalfWidth;
     for (let i = 0; i < this.soldiers.length; i++) {
       const s = this.soldiers[i];
       const slot = this.slots[i];
-      const sz = this.center.z + slot.z * zStretch;
-      let sx = packX + slot.x * squeeze;
+      const rawX = this.center.x + slot.x;
+      let sx = clamp(rawX, bounds.minX, bounds.maxX);
+      const baseSz = this.center.z + slot.z * zStretch;
       // Safety clamp: keep soldiers out of the center divider while their own
       // z is inside a divider section (the formation can straddle section edges).
-      if (this._inDividerSection(sz)) {
+      if (this._inDividerSection(baseSz)) {
         const side = this.laneSide !== 0 ? this.laneSide : (sx < 0 ? -1 : 1);
         sx = side < 0 ? Math.min(sx, -half) : Math.max(sx, half);
       }
+      // Proportional Z redistribution for wall-pressed soldiers: the deeper
+      // the inward push against the wall, the further the slot spreads along Z.
+      const push = Math.abs(rawX - sx);
+      const zScale = push > 1e-4 ? clamp(1 + push / c.soldierSpacing, 1, c.maxZStretch) : 1;
+      const sz = this.center.z + slot.z * zStretch * zScale;
       s.position.set(sx, 0, sz);
 
       if (s.userData.spawnT < 1) {
