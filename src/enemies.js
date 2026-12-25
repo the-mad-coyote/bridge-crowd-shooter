@@ -230,7 +230,37 @@ const alienState = {
   scale: 1, // uniform scale matching the primitive enemy height
   baseY: 0, // y offset so the model stands on the deck (y = 0)
   failed: false,
+  // Far-tier LOD assets: static bind-pose geometries (body-mesh + head-mesh)
+  // baked into template space and the shared 'colormap' material, used by the
+  // two InstancedMesh batches that draw every distant alien in 2 draw calls.
+  bodyGeo: null,
+  headGeo: null,
+  material: null,
 };
+
+/** Find a skinned mesh by name inside the loaded template. */
+function _findSkinnedMesh(root, name) {
+  let found = null;
+  root.traverse((o) => {
+    if (!found && o.isSkinnedMesh && o.name === name) found = o;
+  });
+  return found;
+}
+
+/**
+ * Clone a skinned mesh's geometry, strip the (unused) skinning attributes and
+ * bake its world transform + the template scale/ground offset into it, so the
+ * result renders as a static bind-pose alien part via a plain InstancedMesh.
+ */
+function _bakeAlienGeometry(mesh) {
+  const geo = mesh.geometry.clone();
+  geo.deleteAttribute('skinIndex');
+  geo.deleteAttribute('skinWeight');
+  geo.applyMatrix4(mesh.matrixWorld);
+  geo.scale(alienState.scale, alienState.scale, alienState.scale);
+  geo.translate(0, alienState.baseY, 0);
+  return geo;
+}
 
 const alienReady = new Promise((resolve) => {
   new GLTFLoader().load(
@@ -243,6 +273,17 @@ const alienReady = new Promise((resolve) => {
       alienState.clips = gltf.animations || [];
       alienState.scale = SETTINGS.enemies.model.height / height;
       alienState.baseY = -box.min.y * alienState.scale;
+      // Extract the far-tier LOD assets: static bind-pose geometries for the
+      // body-mesh + head-mesh parts and the shared 'colormap' material, so
+      // distant aliens render as real 3D purple aliens via 2 InstancedMeshes.
+      gltf.scene.updateMatrixWorld(true);
+      const bodyMesh = _findSkinnedMesh(gltf.scene, 'body-mesh');
+      const headMesh = _findSkinnedMesh(gltf.scene, 'head-mesh');
+      if (bodyMesh && headMesh && bodyMesh.material) {
+        alienState.bodyGeo = _bakeAlienGeometry(bodyMesh);
+        alienState.headGeo = _bakeAlienGeometry(headMesh);
+        alienState.material = bodyMesh.material;
+      }
       resolve();
     },
     undefined,
@@ -267,15 +308,19 @@ const _enemyPos = new THREE.Vector3(); // passed to effects.burst (copied)
  * up front — the alien horde stretches from the squad all the way into the
  * horizon fog, visible from the first frame like the gates and barrels.
  *
- * Rendering: once the alien .glb is loaded, EVERY enemy gets a skeleton-safe
- * clone (the red instanced primitives are hidden and kept strictly as an error
- * fallback for load failures), so there is no LOD pop-in from red cylinders to
- * aliens at any distance. AnimationMixer updates run only for aliens within
- * `SETTINGS.enemies.model.range` of the squad (capped at `maxActive` concurrent
- * mixers); distant clones stay visible in their static base pose. Simulation
- * (rotation-to-face, 1-to-1 clash) and bullet hit tests are restricted to
- * enemies within `SETTINGS.enemies.activeRange` of the squad, keeping the CPU
- * cheap over a long carpet run.
+ * Rendering (v0.9.2 two-tier alien LOD): once the alien .glb is loaded,
+ *  - FAR tier (|Δz| > model.nearRange from the squad): every distant enemy is
+ *    drawn by two shared InstancedMesh batches built from the glb's baked
+ *    body-mesh + head-mesh geometries and its 'colormap' material — real 3D
+ *    purple aliens in just 2 draw calls (never red cylinders),
+ *  - NEAR tier (within model.nearRange): a small pool of ~poolSize animated
+ *    SkeletonUtils.clone wrappers with AnimationMixers is assigned to the
+ *    nearest enemies and recycled as they die or fall out of range,
+ *  - the red instanced primitives are hidden and kept strictly as an error
+ *    fallback for load failures.
+ * Simulation (rotation-to-face, 1-to-1 clash) and bullet hit tests are
+ * restricted to enemies within `SETTINGS.enemies.activeRange` of the squad,
+ * keeping the CPU cheap over a long carpet run.
  */
 export class EnemyManager {
   constructor(scene, effects, crowd, layout) {
@@ -295,17 +340,19 @@ export class EnemyManager {
     this.onEnemyKilled = null; // set by main.js (scoring; bullet kills only)
     this._bossFlashTimer = 0;
 
-    // Animated alien models: every living enemy gets a skeleton-safe clone so
-    // the whole carpet renders as alien models to the horizon (the red
-    // instanced primitives are hidden and kept strictly as an error fallback).
-    // AnimationMixer updates run only within `model.range` of the squad
-    // (capped at `maxActive` concurrent mixers); distant clones stay visible
-    // in their static base pose to keep the frame rate high.
+    // Two-tier alien LOD: the far tier draws every distant enemy with two
+    // InstancedMesh batches (alienBodyInst/alienHeadInst, created once the
+    // .glb is available); the near tier is a small pool of animated
+    // SkeletonUtils.clone wrappers assigned to the nearest enemies.
     this.modelGroup = new THREE.Group();
     this.group.add(this.modelGroup);
-    this.activeModels = new Map(); // enemy -> { wrap, body, mixer }
-    this._activeMixerCount = 0;
+    this.alienBodyInst = null;
+    this.alienHeadInst = null;
+    this.pool = []; // near-tier slots: { wrap, body, mixer, enemy }
+    this._assignBuf = []; // scratch list for near-tier assignment (no per-frame alloc)
     alienReady.then(() => {
+      this._buildAlienPool();
+      this._createAlienInstancedMeshes();
       this._applyPrimitiveVisibility();
       this._syncAlienModels(this._squadZ, 0);
     });
@@ -371,6 +418,7 @@ export class EnemyManager {
     this.headInst.computeBoundingSphere();
     this.group.add(this.bodyInst);
     this.group.add(this.headInst);
+    this._createAlienInstancedMeshes();
     this._applyPrimitiveVisibility();
     this._matrixDirty = false;
   }
@@ -389,17 +437,31 @@ export class EnemyManager {
     if (this.headInst) this.headInst.visible = visible;
   }
 
-  /** Remove both instanced meshes and the enemy list (geometry/material are shared). */
+  /**
+   * Remove all instanced meshes and release the near-tier pool. Pool wrappers
+   * are reused across stages (geometries/materials/textures are template-
+   * shared and never disposed); only the four InstancedMesh instance buffers
+   * are freed here.
+   */
   _clearEnemies() {
-    for (const e of [...this.activeModels.keys()]) this._despawnAlienModel(e);
-    for (const inst of [this.bodyInst, this.headInst]) {
+    for (const slot of this.pool) {
+      if (slot.enemy) {
+        slot.enemy._pooled = false;
+        slot.enemy = null;
+      }
+      slot.wrap.visible = false;
+      if (slot.mixer) slot.mixer.stopAllAction();
+      this._resetAlienPose(slot.body);
+    }
+    for (const inst of [this.bodyInst, this.headInst, this.alienBodyInst, this.alienHeadInst]) {
       if (!inst) continue;
       this.group.remove(inst);
       inst.dispose(); // frees the instance buffers only
     }
     this.bodyInst = null;
     this.headInst = null;
-    this._activeMixerCount = 0;
+    this.alienBodyInst = null;
+    this.alienHeadInst = null;
     this.enemies = [];
   }
 
@@ -411,6 +473,9 @@ export class EnemyManager {
     this.bodyInst.setMatrixAt(e.index, _mat4);
     _mat4.compose(_vPos.set(e.x, ENEMY_HEAD_Y, e.z), _quat, _vUnit);
     this.headInst.setMatrixAt(e.index, _mat4);
+    // Keep the far-tier alien batch in sync for enemies NOT drawn by the
+    // near-tier pool (pooled enemies are hidden in the far tier instead).
+    if (this.alienBodyInst && !e._pooled) this._writeAlienMatrix(e);
     this._matrixDirty = true;
   }
 
@@ -419,6 +484,10 @@ export class EnemyManager {
     _mat4.compose(_vPos.set(e.x, 0, e.z), _quat.identity(), _vZero);
     this.bodyInst.setMatrixAt(e.index, _mat4);
     this.headInst.setMatrixAt(e.index, _mat4);
+    if (this.alienBodyInst) {
+      this.alienBodyInst.setMatrixAt(e.index, _mat4);
+      this.alienHeadInst.setMatrixAt(e.index, _mat4);
+    }
     this._matrixDirty = true;
   }
 
@@ -430,38 +499,129 @@ export class EnemyManager {
   // --- Animated alien model management ------------------------------------------
 
   /**
-   * Spawn the skeleton-safe alien clone for an enemy (visible in its static
-   * base pose — no mixer yet). `SkeletonUtils.clone` deep-clones the
-   * SkinnedMesh hierarchy (cloned bones + retargeted skeleton) while sharing
-   * geometries/materials/textures with the template. The clone is scaled to
-   * the configured enemy height and stands on the deck facing `rotY`
-   * (+Z toward the incoming squad at rotY = 0).
+   * Build the near-tier pool: `poolSize` skeleton-safe alien clones (hidden,
+   * unassigned) reused across the whole run. `SkeletonUtils.clone` deep-clones
+   * the SkinnedMesh hierarchy (cloned bones + retargeted skeleton) while
+   * sharing geometries/materials/textures with the template. Each clone is
+   * scaled to the configured enemy height and stands on the deck. Called once
+   * the .glb is available; the pool persists across reset()/rebuild() (only
+   * the assignments are recycled).
    */
-  _spawnAlienModel(e) {
-    const wrap = new THREE.Group();
-    wrap.position.set(e.x, 0, e.z);
-    wrap.rotation.y = e.rotY;
-    const body = skeletonClone(alienState.template); // skeleton-safe deep clone
-    body.scale.setScalar(alienState.scale);
-    body.position.y = alienState.baseY;
-    wrap.add(body);
-    this.modelGroup.add(wrap);
-    this.activeModels.set(e, { wrap, body, mixer: null });
-    this._hideEnemy(e); // primitives are hidden anyway once the .glb loaded
+  _buildAlienPool() {
+    if (!alienState.template || this.pool.length > 0) return;
+    const cfg = SETTINGS.enemies.model;
+    const size = Math.min(cfg.poolSize, Math.max(this.enemies.length, 1));
+    for (let i = 0; i < size; i++) {
+      const wrap = new THREE.Group();
+      wrap.visible = false;
+      const body = skeletonClone(alienState.template); // skeleton-safe deep clone
+      body.scale.setScalar(alienState.scale);
+      body.position.y = alienState.baseY;
+      wrap.add(body);
+      this.modelGroup.add(wrap);
+      this.pool.push({ wrap, body, mixer: null, enemy: null });
+    }
   }
 
   /**
-   * Create an AnimationMixer playing the 'idle' clip (falling back to 'walk',
-   * then any clip) from a RANDOM time offset so the ranks never animate in
-   * robotic unison.
+   * Create the two far-tier InstancedMesh batches (alien body + head) from the
+   * baked glb geometries and the shared 'colormap' material, and write every
+   * enemy's matrix. Real 3D aliens in 2 draw calls for the whole distant
+   * carpet. No-op while the .glb is still loading or if it failed.
    */
-  _createAlienMixer(body) {
+  _createAlienInstancedMeshes() {
+    if (!alienState.bodyGeo || !alienState.headGeo || !alienState.material) return;
+    if (this.alienBodyInst) return; // already built for the current carpet
+    const count = this.enemies.length;
+    this.alienBodyInst = new THREE.InstancedMesh(alienState.bodyGeo, alienState.material, count);
+    this.alienHeadInst = new THREE.InstancedMesh(alienState.headGeo, alienState.material, count);
+    this.alienBodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.alienHeadInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (const e of this.enemies) this._writeAlienMatrix(e);
+    // Whole-horde bounding spheres keep frustum culling correct.
+    this.alienBodyInst.computeBoundingSphere();
+    this.alienHeadInst.computeBoundingSphere();
+    this.group.add(this.alienBodyInst);
+    this.group.add(this.alienHeadInst);
+  }
+
+  /**
+   * Write one enemy's far-tier alien matrices (position + facing). The baked
+   * geometries already include the template scale + ground offset, so the
+   * instance matrix is a plain position + Y-rotation at y = 0.
+   */
+  _writeAlienMatrix(e) {
+    if (!this.alienBodyInst) return;
+    _euler.set(0, e.rotY, 0);
+    _quat.setFromEuler(_euler);
+    _mat4.compose(_vPos.set(e.x, 0, e.z), _quat, _vUnit);
+    this.alienBodyInst.setMatrixAt(e.index, _mat4);
+    this.alienHeadInst.setMatrixAt(e.index, _mat4);
+    this._matrixDirty = true;
+  }
+
+  /**
+   * Assign a free pool slot to an enemy: show the clone at the enemy's
+   * position/facing, (re)start its idle animation from a fresh random offset,
+   * and zero the far-tier matrices so the alien is not double-drawn.
+   */
+  _assignPoolSlot(slot, e) {
+    slot.enemy = e;
+    e._pooled = true;
+    slot.wrap.visible = true;
+    slot.wrap.position.set(e.x, 0, e.z);
+    slot.wrap.rotation.y = e.rotY;
+    if (!slot.mixer) {
+      slot.mixer = this._createAlienMixer(slot.body);
+    } else {
+      // Recycled slot: restart the idle action from a fresh random offset so
+      // the ranks never animate in robotic unison.
+      slot.mixer.stopAllAction();
+      const clip = this._pickAlienClip();
+      if (clip) {
+        const action = slot.mixer.clipAction(clip);
+        action.reset();
+        action.play();
+        action.time = Math.random() * clip.duration;
+      }
+    }
+    this._hideEnemy(e); // zero the far-tier (and primitive) matrices
+  }
+
+  /**
+   * Release a pool slot: hide the clone, stop its mixer and reset the skeleton
+   * to the bind pose. Alive enemies that left the near band go back to the far
+   * tier (matrix rewritten); dead ones stay hidden.
+   */
+  _releasePoolSlot(slot) {
+    const e = slot.enemy;
+    if (e) {
+      e._pooled = false;
+      if (e.alive) this._writeAlienMatrix(e); // back to the far tier
+    }
+    slot.enemy = null;
+    slot.wrap.visible = false;
+    if (slot.mixer) slot.mixer.stopAllAction();
+    this._resetAlienPose(slot.body);
+  }
+
+  /** Pick the idle clip (falling back to 'walk', then any clip). */
+  _pickAlienClip() {
     const cfg = SETTINGS.enemies.model;
-    const clip =
+    return (
       alienState.clips.find((c) => c.name === cfg.idleClip) ||
       alienState.clips.find((c) => c.name === cfg.walkClip) ||
       alienState.clips[0] ||
-      null;
+      null
+    );
+  }
+
+  /**
+   * Create an AnimationMixer playing the picked clip from a RANDOM time
+   * offset so the ranks never animate in robotic unison.
+   */
+  _createAlienMixer(body) {
+    const clip = this._pickAlienClip();
     if (!clip) return null;
     const mixer = new THREE.AnimationMixer(body);
     const action = mixer.clipAction(clip);
@@ -477,68 +637,62 @@ export class EnemyManager {
     });
   }
 
-  /** Despawn an alien clone. Geometries/materials/textures are template-shared — never disposed. */
-  _despawnAlienModel(e) {
-    const m = this.activeModels.get(e);
-    if (!m) return;
-    this.activeModels.delete(e);
-    if (m.mixer) {
-      m.mixer.stopAllAction();
-      this._activeMixerCount--;
-    }
-    this.modelGroup.remove(m.wrap);
-  }
-
   /**
-   * Keep the alien clones in sync with the living horde:
-   *  - dead enemies lose their clone,
-   *  - every living enemy gets a clone the first time it is seen, so the whole
-   *    carpet renders as alien models to the horizon (zero red-cylinder pop-in;
-   *    the instanced primitives stay hidden while the .glb is loaded),
-   *  - enemies within `model.range` of the squad gain an AnimationMixer while
-   *    the `maxActive` cap allows (in list order); distant clones
-   *    stay visible in their static base pose,
-   *  - surviving mixers advance by `dt` and re-face the squad.
+   * Keep the two alien tiers in sync with the living horde:
+   *  1. release pool slots whose enemy died or left the near band
+   *     (|Δz| >= model.nearRange) — alive enemies fall back to the far tier,
+   *  2. assign free slots to the NEAREST unassigned living enemies within the
+   *     band (sorted by distance; the pool is bounded, so the closest enemies
+   *     always get the animated clones),
+   *  3. advance the pooled mixers by `dt` and re-face the squad.
+   * Distant enemies are drawn by the far-tier InstancedMesh batches (their
+   * matrices are written on spawn/rotation/kill), so the whole carpet always
+   * renders as alien models — no red-cylinder pop-in at any distance.
    * While the .glb is still loading (or failed), this is a no-op and the red
    * instanced primitives render everything — the clean fallback path.
    */
   _syncAlienModels(squadZ, dt) {
     if (!alienState.template) return;
-    const cfg = SETTINGS.enemies.model;
+    const nearRange = SETTINGS.enemies.model.nearRange;
 
-    // 1. Despawn clones of dead enemies; stop the mixers of out-of-range
-    //    aliens (their clones stay visible in the frozen base pose).
-    for (const [e, m] of this.activeModels) {
-      if (!e.alive) {
-        this._despawnAlienModel(e);
-        continue;
-      }
-      if (Math.abs(e.z - squadZ) >= cfg.range && m.mixer) {
-        m.mixer.stopAllAction();
-        m.mixer = null;
-        this._activeMixerCount--;
-        this._resetAlienPose(m.body); // back to the static base pose
+    // 1. Release slots whose enemy died or left the near band.
+    for (const slot of this.pool) {
+      if (!slot.enemy) continue;
+      const e = slot.enemy;
+      if (!e.alive || Math.abs(e.z - squadZ) >= nearRange) {
+        this._releasePoolSlot(slot);
       }
     }
 
-    // 2. Every living enemy gets a visible alien clone — all the way into the
-    //    horizon fog, so there is no LOD pop-in at any distance.
-    for (const e of this.enemies) {
-      if (e.alive && !this.activeModels.has(e)) this._spawnAlienModel(e);
+    // 2. Assign free slots to the nearest unassigned living enemies within
+    //    the band. Only runs when a slot is actually free.
+    let freeSlots = 0;
+    for (const slot of this.pool) if (!slot.enemy) freeSlots++;
+    if (freeSlots > 0) {
+      const buf = this._assignBuf;
+      buf.length = 0;
+      for (const e of this.enemies) {
+        if (!e.alive || e._pooled) continue;
+        if (Math.abs(e.z - squadZ) >= nearRange) continue;
+        buf.push(e);
+      }
+      // Nearest-first so the bounded pool always covers the closest enemies.
+      buf.sort((a, b) => Math.abs(a.z - squadZ) - Math.abs(b.z - squadZ));
+      let slotIdx = 0;
+      for (const e of buf) {
+        while (slotIdx < this.pool.length && this.pool[slotIdx].enemy) slotIdx++;
+        if (slotIdx >= this.pool.length) break;
+        this._assignPoolSlot(this.pool[slotIdx++], e);
+      }
     }
 
-    // 3. Advance the in-range mixers (capped at `maxActive` concurrent
-    //    animations); distant clones stay static to keep the frame rate high.
-    for (const [e, m] of this.activeModels) {
-      if (Math.abs(e.z - squadZ) >= cfg.range) continue;
-      if (!m.mixer) {
-        if (this._activeMixerCount >= cfg.maxActive) continue;
-        m.mixer = this._createAlienMixer(m.body);
-        if (!m.mixer) continue;
-        this._activeMixerCount++;
-      }
-      m.mixer.update(dt);
-      m.wrap.rotation.y = e.rotY; // keep facing the squad
+    // 3. Advance the pooled mixers and keep the clones facing the squad.
+    for (const slot of this.pool) {
+      if (!slot.enemy) continue;
+      if (slot.mixer) slot.mixer.update(dt);
+      const e = slot.enemy;
+      slot.wrap.position.set(e.x, 0, e.z);
+      slot.wrap.rotation.y = e.rotY;
     }
   }
 
@@ -772,14 +926,18 @@ export class EnemyManager {
       }
     }
 
-    // Alien clones cover the whole carpet (no LOD pop-in); mixers advance
-    // only within the engagement range, distant clones stay in base pose.
+    // Two-tier alien LOD: near-tier pool clones advance here; the far tier is
+    // drawn by the instanced alien batches (matrices kept in sync above).
     this._syncAlienModels(crowdCenter.z, dt);
 
     // Upload instance matrix changes (kills, clashes, facing updates)
     if (this._matrixDirty) {
       this.bodyInst.instanceMatrix.needsUpdate = true;
       this.headInst.instanceMatrix.needsUpdate = true;
+      if (this.alienBodyInst) {
+        this.alienBodyInst.instanceMatrix.needsUpdate = true;
+        this.alienHeadInst.instanceMatrix.needsUpdate = true;
+      }
       this._matrixDirty = false;
     }
 

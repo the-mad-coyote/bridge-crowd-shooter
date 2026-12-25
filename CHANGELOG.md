@@ -3,6 +3,22 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [0.9.2]
+- **Perf:** restored 120 FPS — replaced the per-enemy `SkinnedMesh` clones
+  (v0.9.1) with a two-tier alien LOD. NEAR tier: a bounded pool
+  (`enemies.model.poolSize`, default 120) of animated `SkeletonUtils.clone`
+  wrappers serves the enemies within `enemies.model.nearRange` (|Δz| < 125)
+  of the squad, recycled nearest-first as enemies die or leave the band.
+  FAR tier: two shared `InstancedMesh` batches (alien body + head, built
+  from the glb's baked geometries + the shared `colormap` material) draw
+  the whole distant carpet in 2 draw calls.
+- **Change:** `enemies.model.range`/`maxActive` replaced by `nearRange`/
+  `poolSize`; `_syncAlienModels()` now assigns/recycles pool slots by
+  distance instead of spawning a clone per enemy.
+- **Fix:** `_clearEnemies()` releases pool slots (visible/pose/mixer reset)
+  and disposes the four InstancedMesh instance buffers without touching the
+  template-shared geometries/materials/textures.
+
 ## [0.9.1]
 - **Fix:** the LOD pop-in bug — distant enemies no longer render as red
   instanced primitives that switch to 3D alien models at the engagement

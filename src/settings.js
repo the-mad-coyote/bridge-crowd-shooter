@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '0.9.1';
+export const GAME_VERSION = '0.9.2';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -150,17 +150,19 @@ export const SETTINGS = {
     // (`styles` cycled per wave) cuts through all of its rows.
     gaps: { everyRows: 4, width: 1.7, styles: ['left', 'center', 'right'] },
     // Animated 3D alien model (character-alien.glb, loaded once at startup).
-    // EVERY enemy gets a skeleton-safe clone so the whole carpet renders as
-    // alien models to the horizon (no LOD pop-in from the red primitives —
-    // they are hidden and kept strictly as an error fallback). AnimationMixer
-    // updates run only for aliens within `range` |Δz| of the squad (capped at
-    // `maxActive` concurrent mixers); distant clones stay visible in their
-    // static base pose, keeping the frame rate smooth.
+    // Two-tier LOD keeps the whole carpet rendering as real 3D aliens while
+    // holding 120 FPS: enemies within `nearRange` |Δz| of the squad get one of
+    // the bounded `poolSize` animated SkeletonUtils.clone wrappers (recycled as
+    // they die or leave the band); every distant enemy is drawn by two shared
+    // InstancedMesh batches built from the glb's baked body/head geometries +
+    // 'colormap' material (2 draw calls for the whole horizon). The red
+    // instanced primitives stay hidden and are kept strictly as an error
+    // fallback for load failures.
     model: {
       url: '/models/character-alien.glb',
-      range: 120, // engagement range for AnimationMixer updates
+      nearRange: 125, // |Δz| band around the squad served by the animated pool
+      poolSize: 120, // bounded number of animated SkeletonUtils.clone wrappers
       height: 1.35, // target world height (matches the primitive enemy soldiers)
-      maxActive: 1500, // concurrent AnimationMixers (FPS budget for the engagement window)
       idleClip: 'idle',
       walkClip: 'walk',
     },
