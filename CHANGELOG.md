@@ -3,6 +3,23 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.7.2]
+- **Fix:** replaced the parallel "plastic" water stripes (`sin(z)` bands at
+  night, near-invisible by day) with organic multi-directional ripples — the
+  water shader now combines four intersecting diagonal wave octaves (unique
+  angles, frequencies and speeds along `uTime`) shared by the vertex
+  displacement, analytic normals and per-pixel ripple shading.
+- **Fix (night):** wave contrast is now subtle and natural — soft dark-navy
+  ripples with gentle broken silver-blue moonlight glints along the Moon's
+  path instead of harsh white stripes.
+- **Fix (day):** ripples are clearly visible — rich cerulean/turquoise wave
+  troughs against brighter sunlit crests, crisp golden-white sun sparkles and
+  animated shoreline foam along both sides of the bridge.
+- **Fix:** the "white milk" daytime horizon is gone — the sky/horizon palette
+  is now a natural sunny coastal azure (`#4fa8e8` overhead → `#9cd6f7` at the
+  horizon) with `scene.fog.color` matched to the horizon so the distant ocean
+  and bridge blend into a crisp blue sea horizon.
+
 ## [1.7.1]
 - **Fix:** restored the water plane, which was completely invisible in
   v1.7.0 — the `onBeforeCompile` patch replaced `#include <begin_vertex>`

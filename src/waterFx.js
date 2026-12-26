@@ -2,23 +2,36 @@ import * as THREE from 'three';
 import { SETTINGS } from './settings.js';
 
 /**
- * v1.7.1 procedural water FX: a single lightweight water plane rendered with
+ * v1.7.2 procedural water FX: a single lightweight water plane rendered with
  * a self-contained THREE.ShaderMaterial — zero extra render passes (no
  * Reflector / render targets) and zero onBeforeCompile string patching, so
  * there is no risk of a WebGL shader compile failure (the v1.7.0
  * MeshStandardMaterial patch broke `<project_vertex>` by removing the
  * `transformed` variable, which made the water plane disappear).
  *
- * The shader adds:
- *  - three-layer animated wave displacement + analytic normals (uTime),
- *  - day mode: turquoise-blue ocean (#1a8fb8 -> #29b6d8), bright white foam
- *    lines along both bridge edges, golden-white sun sparkles on the crests,
- *  - night mode: deep midnight-navy water (#061024), a shimmering silver-blue
- *    moonlight reflection path toward the moon's azimuth, a subtle crimson
- *    glint near the bridge,
+ * v1.7.2: the old axis-aligned sine layers rendered as parallel "plastic"
+ * stripes (sin(z) bands at night, near-invisible by day). The surface now
+ * combines four intersecting diagonal wave octaves (unique angles,
+ * frequencies and time speeds) shared by the vertex displacement, the
+ * analytic normals and the fragment ripple shading, so the ocean breaks
+ * into natural organic ripples:
+ *  - day mode: rich cerulean/turquoise troughs against brighter sunlit
+ *    crests, crisp golden-white sun sparkles, animated foam along both
+ *    bridge edges,
+ *  - night mode: subtle dark-navy ripples with gentle broken silver-blue
+ *    moonlight glints along the Moon's path (no harsh white stripes),
  *  - native three.js fog blending (material.fog = true + fog chunks), so the
  *    water always melts into the horizon fog on theme swaps.
  */
+
+// Shared directional octave bank: (dirX, dirZ, freq, speedMul, ampMul).
+// Diagonal, non-parallel directions keep the ripple pattern organic.
+const OCTaves = /* glsl */ `
+const vec2 DIR_A = vec2(0.94, 0.34);
+const vec2 DIR_B = vec2(-0.62, 0.78);
+const vec2 DIR_C = vec2(0.28, -0.96);
+const vec2 DIR_D = vec2(0.71, 0.71);
+`;
 
 const VERT = /* glsl */ `
 uniform float uTime;
@@ -27,20 +40,28 @@ uniform float uSpeed;
 varying vec3 vWorldPos;
 varying vec3 vWaveNormal;
 #include <fog_pars_vertex>
+${OCTaves}
 
-// Three sine wave layers -> cheap animated swell (no textures).
+// Four intersecting diagonal sine octaves -> organic animated swell.
 float waveHeight(vec2 p) {
-  return sin(p.x * 0.15 + uTime * uSpeed) * uAmp
-       + cos(p.y * 0.12 + uTime * uSpeed * 0.8) * uAmp
-       + sin((p.x + p.y) * 0.07 - uTime * uSpeed * 0.6) * uAmp * 0.5;
+  float t = uTime * uSpeed;
+  return sin(dot(p, DIR_A) * 0.21 + t * 1.1) * uAmp
+       + sin(dot(p, DIR_B) * 0.33 - t * 0.9) * uAmp * 0.6
+       + sin(dot(p, DIR_C) * 0.55 + t * 1.6) * uAmp * 0.35
+       + sin(dot(p, DIR_D) * 0.90 - t * 2.1) * uAmp * 0.18;
 }
 
+// Analytic gradient of waveHeight -> cheap per-vertex swell normal.
 vec3 waveNormal(vec2 p) {
   float t = uTime * uSpeed;
-  float dx = cos(p.x * 0.15 + t) * 0.15 * uAmp
-           - sin((p.x + p.y) * 0.07 - t * 0.6) * 0.07 * uAmp * 0.5;
-  float dz = -sin(p.y * 0.12 + t * 0.8) * 0.12 * uAmp
-           - sin((p.x + p.y) * 0.07 - t * 0.6) * 0.07 * uAmp * 0.5;
+  float dx = cos(dot(p, DIR_A) * 0.21 + t * 1.1) * 0.21 * uAmp
+           + cos(dot(p, DIR_B) * 0.33 - t * 0.9) * 0.33 * uAmp * 0.6
+           + cos(dot(p, DIR_C) * 0.55 + t * 1.6) * 0.55 * uAmp * 0.35
+           + cos(dot(p, DIR_D) * 0.90 - t * 2.1) * 0.90 * uAmp * 0.18;
+  float dz = cos(dot(p, DIR_A) * 0.21 + t * 1.1) * 0.34 * uAmp
+           + cos(dot(p, DIR_B) * 0.33 - t * 0.9) * 0.78 * uAmp * 0.6
+           - cos(dot(p, DIR_C) * 0.55 + t * 1.6) * 0.96 * uAmp * 0.35
+           + cos(dot(p, DIR_D) * 0.90 - t * 2.1) * 0.71 * uAmp * 0.18;
   return normalize(vec3(-dx * 6.0, 1.0, -dz * 6.0));
 }
 
@@ -57,6 +78,7 @@ void main() {
 
 const FRAG = /* glsl */ `
 uniform float uTime;
+uniform float uSpeed;
 uniform float uNight;       // 0 = day, 1 = night
 uniform float uBridgeHalf;  // bridge half width for the foam lines
 uniform vec3 uDayDeep;      // deep ocean blue
@@ -70,20 +92,37 @@ uniform vec3 uCrimson;      // horde-eye reflection tint
 varying vec3 vWorldPos;
 varying vec3 vWaveNormal;
 #include <fog_pars_fragment>
+${OCTaves}
 
 float hash21(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// Fragment-side ripple field: the same four diagonal octaves (normalized to
+// roughly [-1, 1]) sampled per-pixel so fine ripples stay crisp even though
+// the vertex grid is coarse. Breaks up any parallel-band artifact.
+float ripple(vec2 p) {
+  float t = uTime * uSpeed;
+  return sin(dot(p, DIR_A) * 0.21 + t * 1.1) * 0.45
+       + sin(dot(p, DIR_B) * 0.33 - t * 0.9) * 0.27
+       + sin(dot(p, DIR_C) * 0.55 + t * 1.6) * 0.16
+       + sin(dot(p, DIR_D) * 0.90 - t * 2.1) * 0.09;
 }
 
 void main() {
   vec3 N = normalize(vWaveNormal);
   vec3 V = normalize(cameraPosition - vWorldPos);
   float edge = abs(vWorldPos.x);
+  float rip = ripple(vWorldPos.xz);            // ~[-1, 1]
+  float rip01 = clamp(rip * 0.5 + 0.5, 0.0, 1.0);
 
   // --- Base color: turquoise day ocean vs midnight-navy night water --------
-  float crest = clamp(vWorldPos.y * 2.2 + 0.5, 0.0, 1.0);
-  vec3 dayBase = mix(uDayDeep, uDayShallow, crest * 0.65 + 0.15);
-  vec3 col = mix(dayBase, uNightDeep, uNight);
+  // Day: rich cerulean troughs (rip low) against brighter sunlit crests.
+  vec3 dayBase = mix(uDayDeep, uDayShallow, rip01 * 0.75 + 0.1);
+  dayBase += vec3(0.10, 0.14, 0.15) * smoothstep(0.72, 1.0, rip01); // sunlit crest lift
+  // Night: soft dark-navy ripples - subtle brightness modulation only.
+  vec3 nightBase = uNightDeep * (0.82 + 0.36 * rip01);
+  vec3 col = mix(dayBase, nightBase, uNight);
 
   // Turquoise shallows hugging the bridge sides (day only).
   float shallow = smoothstep(uBridgeHalf + 10.0, uBridgeHalf + 1.0, edge);
@@ -91,28 +130,31 @@ void main() {
 
   // --- Bright white foam lines drifting along both bridge edges ------------
   float foamBand = smoothstep(1.8, 0.2, abs(edge - uBridgeHalf - 0.5));
-  float foamNoise = sin(vWorldPos.z * 1.6 - uTime * 2.4 + sin(vWorldPos.x * 2.7) * 2.0);
+  float foamNoise = sin(vWorldPos.z * 1.6 - uTime * 2.4 + sin(vWorldPos.x * 2.7) * 2.0)
+                  + rip * 0.8; // ripple-modulated foam edge -> organic, animated
   float foam = foamBand * smoothstep(0.25, 0.85, foamNoise)
              * (0.6 + 0.4 * sin(uTime * 1.7 + vWorldPos.z * 0.8));
-  col = mix(col, vec3(0.95, 0.98, 1.0), clamp(foam, 0.0, 1.0) * mix(0.8, 0.35, uNight));
+  col = mix(col, vec3(0.95, 0.98, 1.0), clamp(foam, 0.0, 1.0) * mix(0.85, 0.3, uNight));
 
-  // --- Day: golden-white sun sparkles on the wave crests -------------------
+  // --- Day: crisp golden-white sun sparkles on the wave crests --------------
   vec2 cell = floor(vWorldPos.xz * 1.5 + vec2(uTime * 0.7, -uTime * 0.5));
   float tw = hash21(cell);
   float sparkle = step(0.8, tw) * (0.5 + 0.5 * sin(uTime * 6.0 + tw * 40.0));
   vec3 sunDir = normalize(uSunDir);
   float sunSpec = pow(max(dot(N, normalize(sunDir + V)), 0.0), 120.0);
   col += uSunGlint * sunSpec * (0.9 + 0.8 * sparkle) * (1.0 - uNight);
-  col += uSunGlint * sparkle * 0.3 * smoothstep(0.25, 0.7, crest) * (1.0 - uNight);
+  col += uSunGlint * sparkle * 0.35 * smoothstep(0.55, 0.95, rip01) * (1.0 - uNight);
 
-  // --- Night: shimmering silver-blue moonlight path toward the moon ---------
+  // --- Night: gentle broken silver-blue moonlight glints along the path -----
   vec3 moonDir = normalize(uMoonDir);
   vec2 toMoon = normalize(moonDir.xz + vec2(1e-4));
   vec2 fromCam = normalize(vWorldPos.xz - cameraPosition.xz + vec2(1e-4));
   float align = pow(max(dot(fromCam, toMoon), 0.0), 8.0);
-  float shimmer = 0.55 + 0.45 * sin(vWorldPos.z * 0.8 + vWorldPos.x * 1.2 - uTime * 3.0);
+  // Ripple-driven shimmer breaks the glints into natural speckles instead of
+  // parallel stripes along the Moon's path.
+  float shimmer = smoothstep(0.35, 0.9, rip01) * (0.6 + 0.4 * sin(uTime * 2.2 + rip * 6.0));
   float moonSpec = pow(max(dot(N, normalize(moonDir + V)), 0.0), 90.0);
-  col += uMoonGlint * (align * shimmer * 0.55 + moonSpec * 0.8) * uNight;
+  col += uMoonGlint * (align * shimmer * 0.4 + moonSpec * 0.45 * (0.5 + 0.5 * rip01)) * uNight;
 
   // --- Night: subtle crimson glint near the bridge (horde eyes) -------------
   float nearBridge = smoothstep(uBridgeHalf + 14.0, uBridgeHalf + 2.0, edge);

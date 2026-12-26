@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.7.1';
+export const GAME_VERSION = '1.7.2';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -49,10 +49,13 @@ export const SETTINGS = {
     amplitude: 0.22,
     speed: 1.4,
   },
+  // v1.7.2: natural sunny coastal azure — deep sky blue overhead blending
+  // into a soft sunlit sky-blue horizon; fog matches the horizon color so the
+  // distant ocean melts into a crisp blue sea horizon (no white fog band).
   sky: {
-    top: '#6db9f2',
-    horizon: '#dff3ff',
-    fogColor: 0xcfe9ff,
+    top: '#4fa8e8',
+    horizon: '#9cd6f7',
+    fogColor: 0x9cd6f7,
     fogNear: 70,
     fogFar: 260,
   },
