@@ -20,7 +20,9 @@ Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run de
 | `src/settings.js` | `SETTINGS` tunables + `GAME_VERSION`; helpers `bridgeLengthForStage`, `bossZForStage`, `bridgeConfigForStage` |
 | `src/crowd.js` | `Crowd`: formation, steering, lane lock + `_laneBoundsAt` squeeze, auto-fire, model soldiers (glb + mixers), add/remove |
 | `src/theme.js` | `THEME_PRESETS.day/night` + `ThemeManager` (day/night/system, `localStorage` `bcs-theme`, live `prefers-color-scheme` follow, `onApply(resolved, preset, mode)`) |
-| `src/bridge.js` | `Bridge(scene, cfg)`: deck/railings/water/sky; `applyTheme(preset)` swaps sky + fog; `dispose()` |
+| `src/bridge.js` | `Bridge(scene, cfg)`: deck/railings/water/sky; water is a shader-patched plane (`waterFx.js`) + `NightSky` (moon/stars); `applyTheme(preset)` swaps sky + fog + water `uNight` + night-sky visibility; `update(elapsed, followZ, camera)`; `dispose()` |
+| `src/waterFx.js` | v1.7.0 zero-cost water: `patchWaterMaterial(mat, uniforms)` (onBeforeCompile patch of MeshStandardMaterial — GPU dual-sine waves + analytic normals, turquoise shallows, edge foam, sun/moon glints + reflection path, crimson night tint, manual fog blend) + `makeWaterUniforms(bridgeHalfWidth)`; no Reflector / render targets |
+| `src/nightSky.js` | v1.7.0 `NightSky(scene)`: glowing moon sprite + additive halo low on the horizon (offset left of the bridge) and a 420-point starfield; `setVisible(bool)` toggles instantly on theme swaps; `update(elapsed, camera)` follows the camera + twinkles the halo |
 | `src/level.js` | `buildLevelLayout(stage)`: procedural gate/barrel/wave lists over the full bridge |
 | `src/gates.js` | `GateManager`: lane-split panels; only the squad's side of x=0 applies |
 | `src/pads.js` | `PadTrack`: "+1" pad conveyor (instanced upright plates), instant hide on pickup |

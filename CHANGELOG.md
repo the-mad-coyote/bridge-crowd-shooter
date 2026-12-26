@@ -3,6 +3,24 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.7.0]
+- **Feature:** zero-cost procedural water — new `src/waterFx.js` patches the
+  water `MeshStandardMaterial` via `onBeforeCompile` (no Reflector, no render
+  targets): GPU dual-sine wave displacement with analytic normals, turquoise
+  shallows near the bridge, drifting foam lines along both bridge edges,
+  twinkling specular glints (golden-white sun by day, silver-blue moon by
+  night) and a shimmering moonlight reflection path. The old CPU per-vertex
+  wave loop in `bridge.js` is gone entirely.
+- **Feature:** night sky upgrades — new `src/nightSky.js` adds a glowing
+  crescent moon low on the horizon (offset left of the bridge) with an
+  additive halo and a 420-point `THREE.Points` starfield in the upper sky;
+  both hidden in day mode, toggled instantly by theme swaps.
+- **Feature:** theme presets (`src/theme.js`) carry a `water.night` flag;
+  `Bridge.applyTheme` flips the water `uNight` uniform, syncs the water
+  shader's manual fog uniforms with `scene.fog`, and shows/hides the
+  moon + stars — day/night/system switches are instant.
+- **Chore:** version bump to 1.7.0 (`package.json` + `GAME_VERSION`).
+
 ## [1.6.2]
 - **Feature:** distance-based volume attenuation — new `distanceGain(distance,
   maxDist = 110)` helper in `src/sfx.js` (full gain at ≤8 world units, smooth

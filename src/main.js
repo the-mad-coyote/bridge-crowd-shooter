@@ -407,7 +407,7 @@ function frame() {
   }
 
   // Water keeps following the squad even on the start screen
-  bridge.update(elapsed, crowd.center.z);
+  bridge.update(elapsed, crowd.center.z, camera);
 
   // Sun + night fill follow the squad. The light position is snapped to a
   // 0.5-unit grid so sub-texel movement never makes shadows shimmer.

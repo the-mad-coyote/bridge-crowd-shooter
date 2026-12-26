@@ -2,10 +2,15 @@ import * as THREE from 'three';
 import { SETTINGS } from './settings.js';
 import { THEME_PRESETS } from './theme.js';
 import { makePlankTexture, makeSkyTexture } from './utils.js';
+import { patchWaterMaterial, makeWaterUniforms } from './waterFx.js';
+import { NightSky } from './nightSky.js';
 
 /**
  * The bridge: wooden deck segments, side railings, center divider railings on
  * lane-split sections, an animated water plane below, and a gradient sky.
+ * v1.7.0: the water is a single shader-patched plane (GPU waves, foam, sun/
+ * moon glints — see waterFx.js) and night mode adds the moon + starfield
+ * (see nightSky.js). No Reflector / render targets anywhere: 120 FPS safe.
  */
 export class Bridge {
   constructor(scene, cfg = SETTINGS.bridge) {
@@ -19,6 +24,7 @@ export class Bridge {
     this._buildRailings();
     this._buildDividers();
     this._buildWater();
+    this.nightSky = new NightSky(scene);
   }
 
   _buildSky() {
@@ -28,7 +34,9 @@ export class Bridge {
   }
 
   /** Swap in a theme preset: regenerate the sky gradient and retune the fog.
-   *  Driven by the ThemeManager (day / night / system switcher in main.js). */
+   *  Driven by the ThemeManager (day / night / system switcher in main.js).
+   *  v1.7.0: also flips the water uNight uniform, the moon/starfield and the
+   *  water fog uniforms — all instantaneous. */
   applyTheme(preset) {
     if (this.scene.background && this.scene.background.isTexture) {
       this.scene.background.dispose();
@@ -38,7 +46,13 @@ export class Bridge {
       this.scene.fog.color.set(preset.fog.color);
       this.scene.fog.near = preset.fog.near;
       this.scene.fog.far = preset.fog.far;
+      // Keep the water shader's manual fog blend in sync with scene.fog.
+      this._waterUniforms.uFogColor.value.set(preset.fog.color);
+      this._waterUniforms.uFogNear.value = preset.fog.near;
+      this._waterUniforms.uFogFar.value = preset.fog.far;
     }
+    this._waterUniforms.uNight.value = preset.water.night ? 1 : 0;
+    this.nightSky.setVisible(Boolean(preset.water.night));
   }
 
   _buildDeck() {
@@ -119,12 +133,12 @@ export class Bridge {
     }
   }
 
+  /** Water: one shader-patched plane. GPU waves + foam + sun/moon glints
+   *  (waterFx.js) replace the old CPU per-vertex wave loop entirely. */
   _buildWater() {
     const w = SETTINGS.water;
     const geo = new THREE.PlaneGeometry(w.size, w.size, w.segments, w.segments);
     geo.rotateX(-Math.PI / 2);
-    // Snapshot of flat vertex positions for the wave animation
-    this._waterBase = geo.attributes.position.array.slice();
 
     const mat = new THREE.MeshStandardMaterial({
       color: SETTINGS.colors.water,
@@ -133,27 +147,19 @@ export class Bridge {
       transparent: true,
       opacity: 0.92,
     });
+    this._waterUniforms = makeWaterUniforms(SETTINGS.bridge.width / 2);
+    patchWaterMaterial(mat, this._waterUniforms);
     this.water = new THREE.Mesh(geo, mat);
     this.water.position.y = w.y;
     this.group.add(this.water);
   }
 
-  /** Animate water waves and keep the plane centered under the squad so the
-   *  ocean never ends around the bridge. Call once per frame. */
-  update(elapsed, followZ = 0) {
+  /** Advance water time + night-sky twinkle and keep the plane centered under
+   *  the squad so the ocean never ends around the bridge. Call once per frame. */
+  update(elapsed, followZ = 0, camera = null) {
     this.water.position.z = followZ;
-    const w = SETTINGS.water;
-    const pos = this.water.geometry.attributes.position;
-    const base = this._waterBase;
-    for (let i = 0; i < pos.count; i++) {
-      const x = base[i * 3];
-      const z = base[i * 3 + 2];
-      pos.array[i * 3 + 1] =
-        Math.sin(x * 0.15 + elapsed * w.speed) * w.amplitude +
-        Math.cos(z * 0.12 + elapsed * w.speed * 0.8) * w.amplitude;
-    }
-    pos.needsUpdate = true;
-    this.water.geometry.computeVertexNormals();
+    this._waterUniforms.uTime.value = elapsed;
+    if (camera) this.nightSky.update(elapsed, camera);
   }
 
   /** Remove the bridge from the scene and free its GPU resources. */

@@ -12,6 +12,7 @@ export const THEME_PRESETS = {
     hemi: { sky: 0xbfe3ff, ground: 0x3a5b3a, intensity: 0.9 },
     sun: { color: 0xffffff, intensity: 1.4 },
     fill: { color: 0xffa85c, intensity: 0, distance: 40 },
+    water: { night: false },
   },
   night: {
     sky: { top: '#070b19', horizon: '#1c2a4a' },
@@ -19,6 +20,7 @@ export const THEME_PRESETS = {
     hemi: { sky: 0x2a3a6a, ground: 0x0c1420, intensity: 0.35 },
     sun: { color: 0x9db4ff, intensity: 0.55 }, // cool moonlight
     fill: { color: 0xffa85c, intensity: 55, distance: 40 }, // warm campfire glow over the squad
+    water: { night: true }, // moonlit water: silver glints + starfield + crimson tint
   },
 };
 
