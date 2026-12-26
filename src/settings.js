@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.7.0';
+export const GAME_VERSION = '1.7.1';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -42,9 +42,10 @@ export const SETTINGS = {
     railInnerX: 0.23,
   },
   water: {
-    y: -3,
-    size: 600,
-    segments: 64,
+    y: -1.6, // below the bridge deck (deck top y 0)
+    width: 1200, // wide enough to never show an edge from the camera
+    length: 4000, // long enough to cover the longest bridge + overshoot
+    segments: 96,
     amplitude: 0.22,
     speed: 1.4,
   },

@@ -2,15 +2,16 @@ import * as THREE from 'three';
 import { SETTINGS } from './settings.js';
 import { THEME_PRESETS } from './theme.js';
 import { makePlankTexture, makeSkyTexture } from './utils.js';
-import { patchWaterMaterial, makeWaterUniforms } from './waterFx.js';
+import { makeWaterMaterial, makeWaterUniforms } from './waterFx.js';
 import { NightSky } from './nightSky.js';
 
 /**
  * The bridge: wooden deck segments, side railings, center divider railings on
  * lane-split sections, an animated water plane below, and a gradient sky.
- * v1.7.0: the water is a single shader-patched plane (GPU waves, foam, sun/
- * moon glints — see waterFx.js) and night mode adds the moon + starfield
- * (see nightSky.js). No Reflector / render targets anywhere: 120 FPS safe.
+ * v1.7.1: the water is a single self-contained ShaderMaterial plane (GPU
+ * waves, foam, sun/moon glints — see waterFx.js) and night mode adds the
+ * moon + starfield (see nightSky.js). No Reflector / render targets anywhere:
+ * 120 FPS safe.
  */
 export class Bridge {
   constructor(scene, cfg = SETTINGS.bridge) {
@@ -46,10 +47,8 @@ export class Bridge {
       this.scene.fog.color.set(preset.fog.color);
       this.scene.fog.near = preset.fog.near;
       this.scene.fog.far = preset.fog.far;
-      // Keep the water shader's manual fog blend in sync with scene.fog.
-      this._waterUniforms.uFogColor.value.set(preset.fog.color);
-      this._waterUniforms.uFogNear.value = preset.fog.near;
-      this._waterUniforms.uFogFar.value = preset.fog.far;
+      // The water ShaderMaterial uses three's native fog (fog: true), so the
+      // scene.fog update above blends it into the horizon automatically.
     }
     this._waterUniforms.uNight.value = preset.water.night ? 1 : 0;
     this.nightSky.setVisible(Boolean(preset.water.night));
@@ -133,24 +132,18 @@ export class Bridge {
     }
   }
 
-  /** Water: one shader-patched plane. GPU waves + foam + sun/moon glints
-   *  (waterFx.js) replace the old CPU per-vertex wave loop entirely. */
+  /** Water: one self-contained ShaderMaterial plane (waterFx.js) — GPU waves,
+   *  edge foam, sun/moon glints and native fog blending. No Reflector /
+   *  render targets, no onBeforeCompile patching: 120 FPS safe. */
   _buildWater() {
     const w = SETTINGS.water;
-    const geo = new THREE.PlaneGeometry(w.size, w.size, w.segments, w.segments);
+    const geo = new THREE.PlaneGeometry(w.width, w.length, w.segments, w.segments);
     geo.rotateX(-Math.PI / 2);
 
-    const mat = new THREE.MeshStandardMaterial({
-      color: SETTINGS.colors.water,
-      roughness: 0.3,
-      metalness: 0.15,
-      transparent: true,
-      opacity: 0.92,
-    });
     this._waterUniforms = makeWaterUniforms(SETTINGS.bridge.width / 2);
-    patchWaterMaterial(mat, this._waterUniforms);
+    const mat = makeWaterMaterial(this._waterUniforms);
     this.water = new THREE.Mesh(geo, mat);
-    this.water.position.y = w.y;
+    this.water.position.y = w.y; // -1.6: below the deck (top y 0), above the void
     this.group.add(this.water);
   }
 

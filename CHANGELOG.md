@@ -3,6 +3,23 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.7.1]
+- **Fix:** restored the water plane, which was completely invisible in
+  v1.7.0 — the `onBeforeCompile` patch replaced `#include <begin_vertex>`
+  (which defines `transformed`) while three.js's later `<project_vertex>`
+  chunk still referenced it, so the patched shader failed to compile and the
+  mesh silently stopped rendering.
+- **Fix:** `src/waterFx.js` is now a clean, self-contained
+  `THREE.ShaderMaterial` (`fog: true`, `side: DoubleSide`, opaque) with
+  native fog chunks instead of fragile string replacements — zero risk of
+  shader compile failure. The plane spans 1200 × 4000 at y = -1.6 below the
+  deck and tracks the player's Z every frame.
+- **Feature:** richer water shader — day: turquoise ocean (#1a8fb8 →
+  #29b6d8), multi-wave ripples, bright white bridge-edge foam, golden-white
+  sun sparkles on the crests; night: midnight-navy water (#061024), a
+  shimmering silver-blue moonlight path toward the Moon, a subtle crimson
+  glint near the bridge, all blending smoothly into the horizon fog.
+
 ## [1.7.0]
 - **Feature:** zero-cost procedural water — new `src/waterFx.js` patches the
   water `MeshStandardMaterial` via `onBeforeCompile` (no Reflector, no render
