@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SETTINGS } from './settings.js';
 import { clamp } from './utils.js';
-import { playShoot } from './sfx.js';
+import { playShoot, playFootstep } from './sfx.js';
 
 // Shared geometry / materials — every soldier reuses these
 const BODY_GEO = new THREE.CapsuleGeometry(0.26, 0.5, 4, 10);
@@ -219,6 +219,7 @@ export class Crowd {
     this.slots = [];
     this.fireTimer = 0;
     this.fireCursor = 0;
+    this._stepTimer = 0; // v1.6.1: running footstep cadence
 
     // Runtime weapon state (modified by barrel upgrade pickups)
     this.fireRateFactor = 1; // interval multiplier; < 1 = faster
@@ -317,6 +318,7 @@ export class Crowd {
     this.spreadCount = 1;
     this.fireTimer = 0;
     this.fireCursor = 0;
+    this._stepTimer = 0;
     this.setCount(SETTINGS.crowd.initialSoldiers);
   }
 
@@ -379,8 +381,21 @@ export class Crowd {
     const lerp = 1 - Math.exp(-10 * dt);
     this.center.x += (this.targetX - this.center.x) * lerp;
     this.center.z -= c.speed * dt;
-    if (this.zLimit !== null && this.center.z < this.zLimit) {
+    const stopped = this.zLimit !== null && this.center.z < this.zLimit;
+    if (stopped) {
       this.center.z = this.zLimit; // stopped in front of the boss
+    }
+
+    // v1.6.1: subtle running footsteps while the squad is actually marching
+    // (sfx.js throttles to 120ms and varies pitch/pan/gain per step).
+    if (!stopped && this.soldiers.length > 0) {
+      this._stepTimer += dt;
+      if (this._stepTimer >= 0.26) {
+        this._stepTimer = 0;
+        playFootstep();
+      }
+    } else {
+      this._stepTimer = 0.13; // resume mid-cadence after a stop
     }
 
     // Lane dividers: lock into the entered lane, block clipping through

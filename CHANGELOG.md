@@ -3,6 +3,22 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.6.1]
+- **Feature:** integrate real .ogg samples (`public/sfx/`) via a new
+  `src/sfxSamples.js` bank — fetched and decoded into Web Audio AudioBuffers
+  on the first user gesture. `playShoot()` plays `shoot01.ogg` with heavy
+  per-shot variation (playbackRate 0.86–1.16, gain ±20 %, stereo pan
+  −0.25…+0.25, 75 ms cooldown) so rapid squad fire never loops mechanically.
+- **Feature:** `playFootstep()` — subtle rhythmic running footsteps
+  (`footstep_01.ogg`) triggered from the `crowd.js` update loop while the
+  squad marches (gain 0.08–0.12, playbackRate 0.80–1.25, random pan, 120 ms
+  cooldown), quiet in the background under the gunshots.
+- **Feature:** `playPickup()` and positive `playGate(true)` randomly pick
+  between `pickup01.ogg` / `pickup02.ogg` with slight pitch escalation on
+  rapid +1 pad streaks; `playExplosion()` plays `explosion01.ogg`
+  (playbackRate 0.88–1.08). Clean synthesized fallbacks remain for events
+  without samples yet (shield ricochet, red gate, sword slash).
+
 ## [1.6.0]
 - **Feature:** procedural Web Audio API sound engine (`src/sfx.js`) — no audio
   assets; every SFX is synthesized live (oscillators + a shared white-noise
