@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SETTINGS } from '../settings.js';
 import { makeBarrelTexture, makeTextSprite } from '../utils.js';
+import { playBarrelHit, playExplosion, playPickup } from '../sfx.js';
 
 // --- Shared barrel / pickup resources -----------------------------------------
 const BARREL_TEX = makeBarrelTexture();
@@ -110,12 +111,14 @@ export class BarrelManager {
     if (b.hpLeft <= 0) {
       this._destroy(b);
     } else {
+      playBarrelHit(); // v1.6.0: dull knock on a surviving barrel
       b.hp.set(String(b.hpLeft)); // texture redraws only here
     }
   }
 
   _destroy(b) {
     b.alive = false;
+    playExplosion(); // v1.6.0: noise blast + sub thump
     if (this.onBarrelDestroyed) this.onBarrelDestroyed();
     this.effects.burst(b.mesh.position, 0xff8844, 10, 0.8);
     this.group.remove(b.mesh);
@@ -197,6 +200,7 @@ export class BarrelManager {
       if (dx * dx + dz * dz < u.pickupRadius * u.pickupRadius) {
         p.taken = true;
         this.crowd.applyUpgrade(p.type);
+        playPickup(); // v1.6.0: weapon-upgrade pickup blip
         this.effects.burst(p.mesh.position, PICKUP_COLORS[p.type], 8, 0.6);
         this.group.remove(p.mesh);
         this.group.remove(p.label);

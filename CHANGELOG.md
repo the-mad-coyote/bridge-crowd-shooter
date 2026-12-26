@@ -3,6 +3,23 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.6.0]
+- **Feature:** procedural Web Audio API sound engine (`src/sfx.js`) — no audio
+  assets; every SFX is synthesized live (oscillators + a shared white-noise
+  buffer) through a master gain into a `DynamicsCompressorNode` limiter.
+  Nine sounds: rifle shot (55 ms throttle), +1 pad / upgrade pickup blip,
+  gate chime vs. negative buzz, riot-shield ping, barrel knock, barrel
+  explosion, elite sword whoosh, stage-clear arpeggio and game-over fall.
+  The `AudioContext` is created lazily and unlocked on the first user gesture
+  (iOS Safari autoplay policy); per-sound cooldowns and ±12 % pitch jitter
+  keep volleys from phasing.
+- **Feature:** mute toggle — 🔊/🔇 button in the theme-switcher group
+  (`#mute-btn`) plus the `M` key; state persists in `localStorage`
+  (`bcs-muted`).
+- **Hooks:** `crowd.js` (shoot), `pads.js` + `barrels.js` (pickups),
+  `gates.js` (± panels), `barrels.js` (hit / explosion), `enemyCombat.js`
+  (shield ping, sword whoosh), `main.js` (stage clear, game over).
+
 ## [1.5.1]
 - **Fix:** distant alien eyes (and the whole far-tier carpet) no longer
   vanish as the player advances — Three.js frustum-culls an InstancedMesh by

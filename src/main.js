@@ -9,6 +9,7 @@ import { GateManager } from './gates.js';
 import { EnemyManager, BarrelManager } from './enemies/index.js';
 import { buildLevelLayout } from './level.js';
 import { PadTrack } from './pads.js';
+import { toggleMute, isMuted, unlockAudio, playStageClear, playGameOver } from './sfx.js';
 
 // --- Renderer / scene / camera -------------------------------------------------
 document.title = `Bridge Crowd Shooter v${GAME_VERSION}`;
@@ -138,6 +139,30 @@ for (const [mode, btn] of Object.entries(themeButtons)) {
   btn.addEventListener('click', () => theme.setMode(mode));
 }
 
+// --- Sound (v1.6.0) ----------------------------------------------------------------
+// Procedural Web Audio SFX (src/sfx.js) with a persistent mute toggle: the
+// HUD button in the theme-switcher group and the M key. The AudioContext is
+// created lazily, so the first pointer/key gesture unlocks playback.
+const muteBtn = document.getElementById('mute-btn');
+
+function syncMuteBtn() {
+  muteBtn.textContent = isMuted() ? '🔇' : '🔊';
+  muteBtn.setAttribute('aria-label', isMuted() ? 'Unmute sound (M)' : 'Mute sound (M)');
+}
+
+function flipMute() {
+  toggleMute();
+  syncMuteBtn();
+}
+
+syncMuteBtn();
+muteBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  flipMute();
+});
+window.addEventListener('pointerdown', unlockAudio, { once: true });
+window.addEventListener('keydown', unlockAudio, { once: true });
+
 // Subtle version tag in the HUD corner + start screen sub-line
 versionLabelEl.textContent = `v${GAME_VERSION}`;
 
@@ -167,6 +192,7 @@ function hideOverlay() {
 enemies.onVictory = () => {
   if (state !== 'playing') return;
   score += SETTINGS.score.boss;
+  playStageClear(); // v1.6.0: rising major arpeggio fanfare
   state = 'victory';
   bossHpEl.classList.add('hidden');
   showOverlay(
@@ -307,6 +333,8 @@ window.addEventListener('keydown', (e) => {
     toggleFps();
   } else if (e.code === 'KeyG') {
     toggleDebug();
+  } else if (e.code === 'KeyM') {
+    flipMute(); // v1.6.0: mute / unmute toggle
   } else if (debugMode && e.code === 'Digit0') {
     // Spawn a Super Soldier right in front of the squad (x = 0) for testing
     if (state === 'playing') enemies.spawnDebugElite(0, crowd.center.z - 25);
@@ -400,6 +428,7 @@ function frame() {
     // Squad wiped out (clashes or a -N gate) -> game over
     if (state === 'playing' && crowd.soldiers.length === 0) {
       state = 'gameover';
+      playGameOver(); // v1.6.0: slow descending fall
       bossHpEl.classList.add('hidden');
       showOverlay('GAME OVER', 'Your squad was wiped out.', 'Play Again');
     }

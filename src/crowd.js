@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { SETTINGS } from './settings.js';
 import { clamp } from './utils.js';
+import { playShoot } from './sfx.js';
 
 // Shared geometry / materials — every soldier reuses these
 const BODY_GEO = new THREE.CapsuleGeometry(0.26, 0.5, 4, 10);
@@ -532,6 +533,7 @@ export class Crowd {
         this.projectiles.fire(muzzle.x + off, muzzle.y, muzzle.z);
       }
       this.effects.burst(muzzle, SETTINGS.colors.bullet, 2, 0.35);
+      playShoot(); // v1.6.0: procedural rifle crack (55ms throttle inside sfx)
     }
   }
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SETTINGS } from './settings.js';
+import { playPickup } from './sfx.js';
 
 const TOUCH_RADIUS = 0.95; // soldier-to-pad pickup distance (x/z)
 
@@ -176,6 +177,7 @@ export class PadTrack {
     this.baseMesh.instanceMatrix.needsUpdate = true;
     this.labelMesh.instanceMatrix.needsUpdate = true;
     this.crowd.addSoldiers(1);
+    playPickup(); // v1.6.0: rising two-note blip
     // Blue upward particle burst on top of the pad position
     this.effects.pickupBurst(new THREE.Vector3(pad.x, 0.35, pad.z), SETTINGS.pads.color, 12);
   }

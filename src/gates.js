@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SETTINGS } from './settings.js';
 import { makeTextSprite } from './utils.js';
+import { playGate } from './sfx.js';
 
 /**
  * Math gates: paired translucent panels (blue +N / x2, red -N) spanning the
@@ -116,6 +117,7 @@ export class GateManager {
   }
 
   _applyPanel(spec, isLeft, crowd) {
+    playGate(spec.op !== 'sub'); // v1.6.0: chime for + panels, buzz for -
     if (spec.op === 'add') {
       crowd.addSoldiers(spec.value);
     } else if (spec.op === 'mult') {

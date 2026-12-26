@@ -2,6 +2,7 @@
 // hit tests, and the per-frame horde/boss `update` loop.
 import { SETTINGS } from '../settings.js';
 import { DEBUG_CAPACITY, _enemyPos } from './enemyModels.js';
+import { playShieldHit, playSwordSlash } from '../sfx.js';
 
 export const combatMethods = {
   /**
@@ -69,6 +70,7 @@ export const combatMethods = {
       if (swing.timer >= ec.swingWindup) {
         swing.phase = 'slash';
         swing.timer = 0;
+        playSwordSlash(); // v1.6.0: whoosh as the blade starts its sweep
       }
       return;
     }
@@ -167,6 +169,7 @@ export const combatMethods = {
       }
       e.hpLeft -= dmg;
       if (shielded) {
+        playShieldHit(); // v1.6.0: metallic ping on a riot-shield deflection
         this.effects.burst(pos, 0xcfd8e6, 2, 0.45); // metallic shield sparks
       } else {
         this.effects.hitFlash(pos);

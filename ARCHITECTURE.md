@@ -10,9 +10,10 @@ Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run de
 
 | File | Summary |
 |---|---|
-| `index.html` | Canvas, `#top-hud` (score/squad/stage, `#boss-hp`, `#debug-indicator`, `#debug-super`), `#theme-switch` (day/night/system), `#overlay` + `#pause-overlay` |
+| `index.html` | Canvas, `#top-hud` (score/squad/stage, `#boss-hp`, `#debug-indicator`, `#debug-super`), `#theme-switch` (day/night/system + v1.6.0 `#mute-btn`), `#overlay` + `#pause-overlay` |
 | `style.css` | HUD, boss bar, theme switcher, overlays |
-| `src/main.js` | Bootstrap, render loop, state machine, input (drag/keys; P pause, F fps, G debug, 0 debug elite; v1.5.0 tap HUD: STAGE pause, SCORE/SQUAD fps, version debug, +Super elite), overlay + theme wiring, adaptive DPR/shadow setup |
+| `src/main.js` | Bootstrap, render loop, state machine, input (drag/keys; P pause, F fps, G debug, M mute, 0 debug elite; v1.5.0 tap HUD: STAGE pause, SCORE/SQUAD fps, version debug, +Super elite), overlay + theme wiring, adaptive DPR/shadow setup |
+| `src/sfx.js` | v1.6.0 procedural Web Audio SFX: lazy `AudioContext` + master gain → compressor limiter, `localStorage` `bcs-muted`, per-sound cooldowns, ±12 % pitch jitter; `unlockAudio` / `isMuted` / `toggleMute` + nine `play*` one-shots |
 | `src/settings.js` | `SETTINGS` tunables + `GAME_VERSION`; helpers `bridgeLengthForStage`, `bossZForStage`, `bridgeConfigForStage` |
 | `src/crowd.js` | `Crowd`: formation, steering, lane lock + `_laneBoundsAt` squeeze, auto-fire, model soldiers (glb + mixers), add/remove |
 | `src/theme.js` | `THEME_PRESETS.day/night` + `ThemeManager` (day/night/system, `localStorage` `bcs-theme`, live `prefers-color-scheme` follow, `onApply(resolved, preset, mode)`) |
