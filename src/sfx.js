@@ -1,11 +1,9 @@
-// v1.6.1: hybrid Web Audio sound engine — real .ogg samples (public/sfx/,
+// v1.6.2: hybrid Web Audio sound engine — real .ogg samples (public/sfx/,
 // decoded on first gesture, see sfxSamples.js) with heavy per-hit variation
-// (playbackRate / gain / stereo pan) for shoot, footstep, pickup and
-// explosion; synthesized fallbacks (sfxSynth.js) remain for events without
-// samples yet and until the samples finish decoding. The AudioContext is
-// created lazily on the first user gesture (iOS Safari autoplay policy),
-// routed through a master gain into a DynamicsCompressorNode limiter.
-// Mute state persists in localStorage.
+// (rate / gain / pan) plus distance-based volume attenuation (distanceGain).
+// Synthesized fallbacks (sfxSynth.js) cover events without samples yet. The
+// AudioContext is created lazily on the first user gesture (iOS Safari
+// autoplay policy), routed through a master gain into a limiter.
 import { loadSamples, hasSample, playSample } from './sfxSamples.js';
 import { pitch, tone, noiseHit } from './sfxSynth.js';
 
@@ -55,8 +53,9 @@ export function toggleMute() {
   return muted;
 }
 
-/** Gate a sound: mute check + per-name cooldown. Returns the live context. */
-function ready(name, cooldownMs) {
+/** Gate a sound: mute check + per-name cooldown. Returns the live context.
+ * Exported (v1.6.2) so sibling sfx modules (sfxPickups.js) share the graph. */
+export function ready(name, cooldownMs) {
   if (muted) return null;
   const now = performance.now();
   if (cooldownMs && now - (lastPlayed[name] || -1e9) < cooldownMs) return null;
@@ -66,21 +65,25 @@ function ready(name, cooldownMs) {
   return c;
 }
 
-/** Random float in [lo, hi) — per-hit variation for the sample voices. */
-function vary(lo, hi) {
+/** Random float in [lo, hi) — per-hit variation for the sample voices.
+ * Exported (v1.6.2) for sibling sfx modules. */
+export function vary(lo, hi) {
   return lo + Math.random() * (hi - lo);
 }
 
-// v1.6.1: rapid +1 pad / blue-gate streak tracker — consecutive pickups within
-// 1.4s escalate the sample pitch slightly, resetting after a quiet gap.
-let pickupStreak = 0;
-let lastPickupAt = -1e9;
+/** Master gain bus (post-ensureCtx) — exported (v1.6.2) for sibling modules. */
+export function masterBus() {
+  return master;
+}
 
-function streakRate() {
-  const now = performance.now();
-  pickupStreak = now - lastPickupAt < 1400 ? Math.min(pickupStreak + 1, 8) : 0;
-  lastPickupAt = now;
-  return 1 + pickupStreak * 0.035;
+/** v1.6.2: distance attenuation — 1.0 at distance <= 8, quadratic falloff to
+ * a 0.08 floor at maxDist. `distance` is the Z separation in world units. */
+export function distanceGain(distance, maxDist = 110) {
+  const d = Math.abs(distance) || 0; // NaN/undefined → 0 (full gain)
+  if (d <= 8) return 1;
+  const t = Math.min(1, (d - 8) / Math.max(1, maxDist - 8));
+  const falloff = 1 - t * t * 0.92; // 1.0 → 0.08
+  return Math.max(0.08, falloff);
 }
 
 /** Rifle shot: real shoot01.ogg sample, heavily varied so squad volleys never
@@ -120,51 +123,20 @@ export function playFootstep() {
   noiseHit(c, master, 0.05, 0.06, 'lowpass', 500 * pitch(), 150);
 }
 
-/** +1 pad / upgrade pickup: pickup01/pickup02 sample chosen at random, with a
- * slight pitch escalation on rapid streaks; synthesized blip as fallback. */
-export function playPickup() {
-  const c = ready('pickup', 60);
+/** Elite riot-shield deflection: v1.6.2 plays impact01.ogg (rate 0.92–1.15,
+ * 55ms cooldown) so rapid ricochets sound metallic and crisp; the synthesized
+ * ping + tick remains as the pre-decode fallback. */
+export function playShieldHit() {
+  const c = ready('shield', 55);
   if (!c) return;
-  const rate = streakRate();
-  if (hasSample('pickup01') || hasSample('pickup02')) {
-    const name = hasSample('pickup02') && (!hasSample('pickup01') || Math.random() < 0.5)
-      ? 'pickup02'
-      : 'pickup01';
-    playSample(c, master, name, { rate, gain: vary(0.9, 1.1), pan: vary(-0.15, 0.15) });
+  if (hasSample('impact')) {
+    playSample(c, master, 'impact', {
+      rate: vary(0.92, 1.15),
+      gain: vary(0.7, 0.95),
+      pan: vary(-0.2, 0.2),
+    });
     return;
   }
-  const p = pitch();
-  tone(c, master, 'sine', 660 * p, null, 0.07, 0.3);
-  tone(c, master, 'sine', 990 * p, null, 0.09, 0.3, 0.06);
-}
-
-/** Math gate: positive panels play the pickup sample (streak-escalated);
- * negative panels keep the synthesized low buzz. */
-export function playGate(isPositive) {
-  const c = ready(isPositive ? 'gate+' : 'gate-', 100);
-  if (!c) return;
-  if (isPositive) {
-    const rate = streakRate();
-    if (hasSample('pickup01') || hasSample('pickup02')) {
-      const name = hasSample('pickup02') && (!hasSample('pickup01') || Math.random() < 0.5)
-        ? 'pickup02'
-        : 'pickup01';
-      playSample(c, master, name, { rate, gain: vary(0.85, 1.05), pan: vary(-0.15, 0.15) });
-      return;
-    }
-    const p = pitch();
-    tone(c, master, 'sine', 520 * p, 780 * p, 0.16, 0.32);
-    tone(c, master, 'sine', 780 * p, 1170 * p, 0.18, 0.28, 0.09);
-  } else {
-    const p = pitch();
-    tone(c, master, 'sawtooth', 220 * p, 90 * p, 0.25, 0.25);
-  }
-}
-
-/** Elite riot-shield deflection: short metallic ping + tick. */
-export function playShieldHit() {
-  const c = ready('shield', 80);
-  if (!c) return;
   const p = pitch();
   tone(c, master, 'square', 2400 * p, 1600 * p, 0.05, 0.12);
   noiseHit(c, master, 0.04, 0.2, 'highpass', 4000 * p);
@@ -179,18 +151,46 @@ export function playBarrelHit() {
   noiseHit(c, master, 0.05, 0.25, 'lowpass', 900 * p, 300);
 }
 
-/** Barrel explosion: real explosion01.ogg sample (rate 0.88–1.08) with the
- * synthesized noise blast + sub thump as fallback. */
-export function playExplosion() {
+/** Barrel explosion: v1.6.2 distance-attenuated blast. `distance` is the Z
+ * separation from the squad (world units). Close-range gain is boosted ~3x
+ * (clamped before the master compressor) and scales down with
+ * distanceGain(distance, 120) for barrels far down the bridge. */
+export function playExplosion(distance = 0) {
   const c = ready('boom', 80);
   if (!c) return;
+  const gain = Math.min(3, 3 * distanceGain(distance, 120));
   if (hasSample('explosion')) {
-    playSample(c, master, 'explosion', { rate: vary(0.88, 1.08), gain: vary(0.9, 1.15), pan: vary(-0.2, 0.2) });
+    playSample(c, master, 'explosion', {
+      rate: vary(0.88, 1.08),
+      gain: gain * vary(0.9, 1.15),
+      pan: vary(-0.2, 0.2),
+    });
     return;
   }
   const p = pitch();
-  noiseHit(c, master, 0.45, 0.7, 'lowpass', 2200 * p, 120);
-  tone(c, master, 'sine', 120 * p, 35, 0.4, 0.6);
+  noiseHit(c, master, 0.45, 0.7 * gain, 'lowpass', 2200 * p, 120);
+  tone(c, master, 'sine', 120 * p, 35, 0.4, 0.6 * gain);
+}
+
+/** v1.6.2: regular enemy death — die01.ogg with rich variation (rate
+ * 0.85–1.20, subtle stereo pan jitter, 60ms cooldown so crowd kills never
+ * turn into audio mud) multiplied by distanceGain(distance, 100) so nearby
+ * kills are crisp and distant kills sound softer. Synthesized thud fallback. */
+export function playEnemyDie(distance = 0) {
+  const c = ready('die', 60);
+  if (!c) return;
+  const gain = distanceGain(distance, 100);
+  if (hasSample('die')) {
+    playSample(c, master, 'die', {
+      rate: vary(0.85, 1.2),
+      gain: gain * vary(0.85, 1.1),
+      pan: vary(-0.3, 0.3),
+    });
+    return;
+  }
+  const p = pitch();
+  tone(c, master, 'sawtooth', 300 * p, 90 * p, 0.14, 0.3 * gain);
+  noiseHit(c, master, 0.08, 0.25 * gain, 'lowpass', 1200 * p, 250);
 }
 
 /** Elite sword slash: descending bandpass noise whoosh. */

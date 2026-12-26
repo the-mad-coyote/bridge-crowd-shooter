@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { SETTINGS } from '../settings.js';
 import { makeBarrelTexture, makeTextSprite } from '../utils.js';
-import { playBarrelHit, playExplosion, playPickup } from '../sfx.js';
+import { playBarrelHit, playExplosion } from '../sfx.js';
+import { playPickup } from '../sfxPickups.js'; // v1.6.2: pickup voices split out
 
 // --- Shared barrel / pickup resources -----------------------------------------
 const BARREL_TEX = makeBarrelTexture();
@@ -118,7 +119,7 @@ export class BarrelManager {
 
   _destroy(b) {
     b.alive = false;
-    playExplosion(); // v1.6.0: noise blast + sub thump
+    playExplosion(Math.abs(b.mesh.position.z - this.crowd.center.z)); // v1.6.2: distance-attenuated blast
     if (this.onBarrelDestroyed) this.onBarrelDestroyed();
     this.effects.burst(b.mesh.position, 0xff8844, 10, 0.8);
     this.group.remove(b.mesh);

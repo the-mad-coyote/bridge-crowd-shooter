@@ -3,6 +3,26 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.6.2]
+- **Feature:** distance-based volume attenuation — new `distanceGain(distance,
+  maxDist = 110)` helper in `src/sfx.js` (full gain at ≤8 world units, smooth
+  quadratic falloff to a 0.08 floor). `playExplosion(distance)` now gets a
+  ~3x close-range boost (clamped before the master compressor) scaled by
+  `distanceGain(distance, 120)`; `barrels.js` passes the barrel↔squad Z
+  separation so blasts far down the bridge fade out naturally.
+- **Feature:** `playEnemyDie(distance)` — regular enemy deaths play
+  `die01.ogg` with rich variation (playbackRate 0.85–1.20, subtle stereo pan
+  jitter, 60 ms cooldown so crowd kills never turn into audio mud) multiplied
+  by `distanceGain(distance, 100)`; wired into bullet kills and clash deaths
+  in `enemyCombat.js`.
+- **Feature:** riot-shield ricochets now play `impact01.ogg`
+  (playbackRate 0.92–1.15, 55 ms cooldown) instead of the synthesized ping;
+  both new samples join the `sfxSamples.js` bank and decode on first gesture.
+- **Chore:** pickup/gate voices (`playPickup`, `playGate`, streak tracker)
+  split into a new `src/sfxPickups.js` module to keep `sfx.js` under the
+  220-line module budget; `sfx.js` exports `ready` / `masterBus` / `vary` so
+  the split shares one audio graph.
+
 ## [1.6.1]
 - **Feature:** integrate real .ogg samples (`public/sfx/`) via a new
   `src/sfxSamples.js` bank — fetched and decoded into Web Audio AudioBuffers

@@ -8,6 +8,8 @@ const SAMPLE_URLS = {
   pickup01: '/sfx/pickup01.ogg',
   pickup02: '/sfx/pickup02.ogg',
   explosion: '/sfx/explosion01.ogg',
+  impact: '/sfx/impact01.ogg', // v1.6.2: shield ricochets
+  die: '/sfx/die01.ogg', // v1.6.2: enemy deaths
 };
 
 const buffers = Object.create(null);

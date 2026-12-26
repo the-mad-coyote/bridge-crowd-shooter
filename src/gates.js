@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SETTINGS } from './settings.js';
 import { makeTextSprite } from './utils.js';
-import { playGate } from './sfx.js';
+import { playGate } from './sfxPickups.js'; // v1.6.2: pickup/gate voices split out
 
 /**
  * Math gates: paired translucent panels (blue +N / x2, red -N) spanning the

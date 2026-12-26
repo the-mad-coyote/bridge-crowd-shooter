@@ -2,7 +2,7 @@
 // hit tests, and the per-frame horde/boss `update` loop.
 import { SETTINGS } from '../settings.js';
 import { DEBUG_CAPACITY, _enemyPos } from './enemyModels.js';
-import { playShieldHit, playSwordSlash } from '../sfx.js';
+import { playShieldHit, playSwordSlash, playEnemyDie } from '../sfx.js';
 
 export const combatMethods = {
   /**
@@ -175,6 +175,7 @@ export const combatMethods = {
         this.effects.hitFlash(pos);
       }
       if (e.hpLeft <= 0) {
+        if (!e.elite) playEnemyDie(Math.abs(e.z - this._squadZ)); // v1.6.2: attenuated death cry
         this.effects.burst(
           _enemyPos.set(e.x, e.elite ? 2.4 : 0.8, e.z),
           0xff6655,
@@ -247,6 +248,7 @@ export const combatMethods = {
         // bullets, never by contact.
         this._updateEliteSwing(e, d, dt);
       } else if (d < cfg.clashRadius) {
+        playEnemyDie(Math.abs(e.z - crowdCenter.z)); // v1.6.2: clash death cry
         this.effects.burst(_enemyPos.set(e.x, 0.8, e.z), 0xff6655, 6, 0.55);
         this._removeEnemy(e);
         this.crowd.loseSoldier();

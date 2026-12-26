@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SETTINGS } from './settings.js';
-import { playPickup } from './sfx.js';
+import { playPickup } from './sfxPickups.js'; // v1.6.2: pickup voices split out
 
 const TOUCH_RADIUS = 0.95; // soldier-to-pad pickup distance (x/z)
 
