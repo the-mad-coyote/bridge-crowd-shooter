@@ -10,9 +10,9 @@ Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run de
 
 | File | Summary |
 |---|---|
-| `index.html` | Canvas, `#top-hud` (score/squad/stage, `#boss-hp`, `#debug-indicator`), `#theme-switch` (day/night/system), `#overlay` + `#pause-overlay` |
+| `index.html` | Canvas, `#top-hud` (score/squad/stage, `#boss-hp`, `#debug-indicator`, `#debug-super`), `#theme-switch` (day/night/system), `#overlay` + `#pause-overlay` |
 | `style.css` | HUD, boss bar, theme switcher, overlays |
-| `src/main.js` | Bootstrap, render loop, state machine, input (drag/keys; P pause, F fps, G debug, 0 debug elite), overlay + theme wiring, shadow setup |
+| `src/main.js` | Bootstrap, render loop, state machine, input (drag/keys; P pause, F fps, G debug, 0 debug elite; v1.5.0 tap HUD: STAGE pause, SCORE/SQUAD fps, version debug, +Super elite), overlay + theme wiring, adaptive DPR/shadow setup |
 | `src/settings.js` | `SETTINGS` tunables + `GAME_VERSION`; helpers `bridgeLengthForStage`, `bossZForStage`, `bridgeConfigForStage` |
 | `src/crowd.js` | `Crowd`: formation, steering, lane lock + `_laneBoundsAt` squeeze, auto-fire, model soldiers (glb + mixers), add/remove |
 | `src/theme.js` | `THEME_PRESETS.day/night` + `ThemeManager` (day/night/system, `localStorage` `bcs-theme`, live `prefers-color-scheme` follow, `onApply(resolved, preset, mode)`) |
@@ -28,7 +28,9 @@ Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run de
 
 - Two-tier alien LOD: NEAR = bounded pool of `SkeletonUtils.clone` wrappers
   (`model.poolSize` 120 within `nearRange` 125, idle/walk mixers); FAR = baked
-  instanced body+head batches (`DynamicDrawUsage`, `_matrixDirty` flush).
+  instanced body+head batches (`DynamicDrawUsage`, `_matrixDirty` flush);
+  v1.5.0 `_cullFarTier` rebuilds the dense array inside the fog window
+  (`fogCullAhead` 160 / `fogCullBehind` 15) each frame and shrinks `.count`.
   Red primitives are the glb-failure fallback.
 - **Glowing red eyes (v1.3.0, v1.4.2 glow):** `enemyEyes.js` extracts the 18
   baked eye-fan triangles (EYE_Z 0.1596 ±0.002, y 0.45–0.545) into `eyeGeo`;
@@ -46,7 +48,9 @@ Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run de
   clone + shield (`arm-left`) + 3x sword (`arm-right`, v1.2.0 two-strike melee).
 - Boss variants per stage (brute / twin-turret / mega); `_disposeBoss` frees
   per-build geo/mat. `hitTest(pos)`: regulars then boss. `spawnDebugElite`
-  uses 32 reserved slots (`_zeroReservedSlots`).
+  uses 32 reserved slots (`_debugSlotBase + n`, `_debug: true` so the v1.5.0
+  `_cullFarTier` compaction never steals them; `_zeroReservedSlots` hides
+  unclaimed slots until then).
 - Spawn: stationary carpet grids skip pad lane, divider strips, gates/barrels,
   start safe zone (30 Z), per-wave tactical gaps.
 
@@ -55,6 +59,7 @@ Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run de
 - Forward is −Z; squad z 0 → `bossZ` (stage 1 −1900, −400/stage). Deck top
   y 0; X clamped to railings / divider lanes; gates apply by x side.
 - States: `start` → `playing` → `victory` | `gameover`. Sim gated on
-  `playing && !paused` (P); render/camera always run; pause freezes water.
+  `playing && !paused` (P / tap STAGE); render/camera always run; pause
+  freezes water.
 - Score: enemyKill 10, barrel 5, boss 100. `crowd.zLimit = bossZ +
   engageRadius − 1`, set in `startStage()`.

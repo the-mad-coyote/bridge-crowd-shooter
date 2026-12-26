@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.4.2 · Vite + vanilla ES modules + three.js
+**Version:** v1.5.0 · Vite + vanilla ES modules + three.js
 
 Cross the bridge, grow your squad with "+1" pads and gates, mow down the
 stationary enemy horde and defeat the stage boss. Your squad marches as
@@ -9,8 +9,10 @@ rifle-hold pose and a recoil kick on every shot — firing from the animated
 rifle muzzle. The entire enemy carpet
 renders as animated 3D alien models all the way to the horizon (no LOD
 pop-in) via a two-tier LOD system — animated skinned clones near the
-squad, instanced alien batches far away — holding 120 FPS. The red
-instanced primitives are strictly a fallback if the model fails to load. Elite
+squad, fog-line-culled instanced alien batches far away — holding 120
+FPS. Mobile and weak GPUs get adaptive pixel-ratio and shadow settings.
+The red instanced primitives are strictly a fallback if the model fails
+to load. Elite
 **Super Soldiers** — 3x shield brutes wielding a 3x sword and a floating HP
 bar — appear on a
 deterministic cadence: one every 3rd wave past the first quarter of the
@@ -37,9 +39,13 @@ npm run preview # preview the production build
 | Drag (pointer) | Steer the squad left/right |
 | `A` / `D` or `←` / `→` | Steer the squad left/right |
 | `P` | Pause / resume (while playing) |
-| `F` | Toggle the FPS counter (top-left overlay) |
+| `F` | Toggle the FPS + Calls/Tris readout (top-left overlay) |
 | `G` | Toggle developer debug mode (top-HUD indicator) |
 | `0` (debug mode) | Spawn a Super Soldier in front of the squad |
+| Tap STAGE | Pause / resume (touch) |
+| Tap SCORE / SQUAD | Toggle the FPS + Calls/Tris readout (touch) |
+| Tap version label | Toggle developer debug mode (touch) |
+| Tap +Super (debug mode) | Spawn a Super Soldier in front of the squad (touch) |
 | Theme buttons (top HUD) | Day / Night / System lighting |
 | Overlay button | Start · Next Stage · Restart Run |
 

@@ -254,7 +254,9 @@ export const eliteMethods = {
         if (e._eliteView) e._eliteView.wrap.visible = false;
         if (e._eliteShown) {
           e._eliteShown = false;
-          this._writeEnemyMatrix(e); // back to the instanced tiers (3x scale)
+          // v1.5.0: no stale-index matrix write here — the compact far-tier
+          // rebuild (_cullFarTier) re-includes this elite next frame at its
+          // new dense slot (3x scale), so nothing can clobber a live slot.
         }
       }
     }

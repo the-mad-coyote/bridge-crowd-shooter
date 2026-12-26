@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.4.2';
+export const GAME_VERSION = '1.5.0';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -151,6 +151,12 @@ export const SETTINGS = {
     // rotate/clash and are considered by bullet hit tests (the whole carpet
     // is still rendered up front via instancing).
     activeRange: 140,
+    // v1.5.0: fog-line culling for the far-tier instanced batches. Only
+    // enemies with z in [squadZ - fogCullAhead, squadZ + fogCullBehind] get
+    // instance matrices written and counted (see enemyAliens._cullFarTier);
+    // anything deeper in the fog is skipped entirely.
+    fogCullAhead: 160, // units ahead of the squad (-Z, into the fog)
+    fogCullBehind: 15, // units behind the squad (+Z)
     hp: 5, // tuned for sustained fire through dense blocks (2 was too fragile)
     bulletDamage: 1,
     clashRadius: 0.75,

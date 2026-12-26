@@ -254,7 +254,8 @@ body {
   letter-spacing: 1px;
   color: rgba(255, 255, 255, 0.45);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
+  pointer-events: auto; /* v1.5.0: tap toggles dev mode */
+  cursor: pointer;
   z-index: 5;
 }
 
@@ -329,5 +330,30 @@ body {
 }
 
 #debug-indicator.hidden {
+  display: none;
+}
+
+/* v1.5.0: touch-tappable HUD targets. #hud is pointer-events:none, so the
+   tappable children opt back in: STAGE pauses, SCORE/SQUAD toggle the FPS +
+   Calls/Tris readout, the version label toggles dev mode and the +Super
+   badge (debug mode only) spawns a Super Soldier. */
+.tap-fps,
+#stage-counter,
+#debug-super {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+#debug-super {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #0b1c2c;
+  background: #ffd23f;
+  padding: 4px 14px;
+  border-radius: 999px;
+}
+
+#debug-super.hidden {
   display: none;
 }

@@ -3,6 +3,30 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.5.0]
+- **Perf:** fog-line culling for the far-tier instanced alien batches.
+  `enemyAliens.js` gains `_cullFarTier(squadZ)` (step 4 of `_syncAlienModels`,
+  before `_syncAlienEyeInstances`): every frame it rebuilds the dense instance
+  array from the living, non-pooled, non-debug, non-`_eliteShown` enemies
+  inside `[squadZ - fogCullAhead, squadZ + fogCullBehind]`
+  (`SETTINGS.enemies.fogCullAhead = 160`, `fogCullBehind = 15`), reassigns
+  `e.index` to compact slots and shrinks `.count` on the body/head/eye/eyeGlow
+  batches — distant enemies hidden by the fog now cost zero vertex work.
+  `_hideEnemy` (alien mixin) zeroes both tiers; the dead `_farIndex` cursor,
+  `_clearEnemyRefs()` and the duplicate instancing `_hideEnemy` are removed;
+  the stale-index `_writeEnemyMatrix` on elite band exit is gone (culling
+  re-includes the elite next frame). Debug elites carry `_debug: true` so
+  compaction never steals their reserved slots.
+- **Perf:** adaptive renderer settings for mobile & weak GPUs (`main.js`):
+  `powerPreference: 'high-performance'`, DPR capped at 1.5 (1.25 on touch),
+  `PCFShadowMap` instead of `PCFSoftShadowMap`, and on touch devices or CPUs
+  with <= 4 cores shadows are disabled entirely with a 1024² sun shadow map.
+- **Feature:** touch-tappable top HUD — tap STAGE to pause, SCORE/SQUAD to
+  toggle the readout, the version label to toggle dev mode, and a new
+  debug-only `+Super` badge spawns a Super Soldier (mirrors the P/F/G keys
+  via shared `togglePause`/`toggleFps`/`toggleDebug`). The FPS overlay now
+  also shows `renderer.info.render` Calls and Tris on the 0.25 s throttle.
+
 ## [1.4.2]
 - **Perf:** replaced the GPU-heavy `UnrealBloomPass` night-mode post-processing
   chain with a lightweight additive halo glow on the alien eyes. `src/main.js`

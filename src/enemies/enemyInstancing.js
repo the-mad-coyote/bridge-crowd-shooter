@@ -16,7 +16,6 @@ import {
   _euler,
   _vPos,
   _vScale,
-  _vZero,
 } from './enemyModels.js';
 
 export const instancingMethods = {
@@ -106,20 +105,6 @@ export const instancingMethods = {
     // Keep the far-tier alien batch in sync for enemies NOT drawn by the
     // near-tier pool (pooled enemies are hidden in the far tier instead).
     if (this.alienBodyInst && !e._pooled) this._writeAlienMatrix(e);
-    this._matrixDirty = true;
-  },
-
-  /** Hide an enemy instantly by writing its instance matrices at scale 0. */
-  _hideEnemy(e) {
-    _mat4.compose(_vPos.set(e.x, 0, e.z), _quat.identity(), _vZero);
-    this.bodyInst.setMatrixAt(e.index, _mat4);
-    this.headInst.setMatrixAt(e.index, _mat4);
-    if (this.alienBodyInst) {
-      this.alienBodyInst.setMatrixAt(e.index, _mat4);
-      this.alienHeadInst.setMatrixAt(e.index, _mat4);
-      if (this.alienEyeInst) this.alienEyeInst.setMatrixAt(e.index, _mat4);
-      if (this.alienEyeGlowInst) this.alienEyeGlowInst.setMatrixAt(e.index, _mat4);
-    }
     this._matrixDirty = true;
   },
 

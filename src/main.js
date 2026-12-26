@@ -14,11 +14,21 @@ import { PadTrack } from './pads.js';
 document.title = `Bridge Crowd Shooter v${GAME_VERSION}`;
 const app = document.getElementById('app');
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// v1.5.0: adaptive quality for mobile & weak GPUs. Touch devices and CPUs
+// with <= 4 cores get shadows disabled, a 1.25x DPR cap and a 1024^2 sun
+// shadow map; desktop keeps a 1.5x cap. PCFShadowMap replaces
+// PCFSoftShadowMap everywhere — at this light angle the softer taps are
+// barely visible and cost extra texture fetches per shadowed fragment.
+const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const lowPower = isTouch || navigator.hardwareConcurrency <= 4;
+const renderer = new THREE.WebGLRenderer({
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.25 : 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = !lowPower;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -45,7 +55,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.4);
 sun.position.set(20, 35, 15);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.setScalar(lowPower ? 1024 : 2048); // v1.5.0: 1024^2 on low-power
 sun.shadow.camera.left = -25;
 sun.shadow.camera.right = 25;
 sun.shadow.camera.top = 25;
@@ -94,6 +104,7 @@ const overlayBtn2El = document.getElementById('overlay-btn-2');
 const versionLabelEl = document.getElementById('version-label');
 const fpsEl = document.getElementById('fps-counter');
 const debugEl = document.getElementById('debug-indicator');
+const debugSuperEl = document.getElementById('debug-super'); // v1.5.0: +Super tap badge
 
 // --- Theme (day / night / system) --------------------------------------------------
 // ThemeManager resolves the mode (persisted in localStorage; 'system' follows
@@ -260,6 +271,29 @@ function applyKeyDir() {
   crowd.keyDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
 }
 
+// v1.5.0: the P / F / G key toggles are shared with the touch-tappable HUD
+// (STAGE counter, SCORE/SQUAD counters, version label) so the game is fully
+// playable without a keyboard.
+function togglePause() {
+  if (state !== 'playing') return;
+  // Pause toggle: freezes movement, shooting, enemies and timers in place
+  paused = !paused;
+  pauseOverlayEl.classList.toggle('hidden', !paused);
+}
+
+function toggleFps() {
+  // FPS counter toggle (top-left overlay, smoothed frame-rate readout)
+  fpsVisible = !fpsVisible;
+  fpsEl.classList.toggle('hidden', !fpsVisible);
+}
+
+function toggleDebug() {
+  // Developer debug mode toggle (top-HUD indicator + number-key hooks)
+  debugMode = !debugMode;
+  debugEl.classList.toggle('hidden', !debugMode);
+  debugSuperEl.classList.toggle('hidden', !debugMode);
+}
+
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyA' || e.code === 'ArrowLeft') {
     keys.left = true;
@@ -268,17 +302,11 @@ window.addEventListener('keydown', (e) => {
     keys.right = true;
     applyKeyDir();
   } else if (e.code === 'KeyP' && state === 'playing') {
-    // Pause toggle: freezes movement, shooting, enemies and timers in place
-    paused = !paused;
-    pauseOverlayEl.classList.toggle('hidden', !paused);
+    togglePause();
   } else if (e.code === 'KeyF') {
-    // FPS counter toggle (top-left overlay, smoothed frame-rate readout)
-    fpsVisible = !fpsVisible;
-    fpsEl.classList.toggle('hidden', !fpsVisible);
+    toggleFps();
   } else if (e.code === 'KeyG') {
-    // Developer debug mode toggle (top-HUD indicator + number-key hooks)
-    debugMode = !debugMode;
-    debugEl.classList.toggle('hidden', !debugMode);
+    toggleDebug();
   } else if (debugMode && e.code === 'Digit0') {
     // Spawn a Super Soldier right in front of the squad (x = 0) for testing
     if (state === 'playing') enemies.spawnDebugElite(0, crowd.center.z - 25);
@@ -294,6 +322,23 @@ window.addEventListener('keyup', (e) => {
     keys.right = false;
     applyKeyDir();
   }
+});
+
+// v1.5.0: touch-tappable HUD. #hud is pointer-events:none, so only the
+// tappable children opt back in (style.css). pointerdown (not click) reacts
+// with zero latency on touch; stopPropagation keeps HUD taps from reaching
+// the canvas drag-steering handlers.
+const tapToggle = (el, fn) =>
+  el.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    fn();
+  });
+tapToggle(document.getElementById('stage-counter'), togglePause);
+tapToggle(document.getElementById('score-counter'), toggleFps);
+tapToggle(document.getElementById('squad-counter'), toggleFps);
+tapToggle(versionLabelEl, toggleDebug);
+tapToggle(debugSuperEl, () => {
+  if (state === 'playing') enemies.spawnDebugElite(0, crowd.center.z - 25);
 });
 
 // --- Resize ------------------------------------------------------------------------
@@ -325,7 +370,11 @@ function frame() {
     fpsTextTimer -= rawDt;
     if (fpsTextTimer <= 0) {
       fpsTextTimer = 0.25;
-      fpsEl.textContent = `FPS: ${Math.round(fpsSmooth)}`;
+      // v1.5.0: draw-call / triangle readout from the last rendered frame —
+      // the fog-culling payoff is visible here (Tris drop with distance).
+      const ri = renderer.info.render;
+      fpsEl.textContent =
+        `FPS: ${Math.round(fpsSmooth)} · Calls: ${ri.calls} · Tris: ${ri.triangles}`;
     }
   }
 

@@ -11,15 +11,15 @@
     <div id="hud">
       <div id="top-hud">
         <div id="counters">
-          <div class="counter">
+          <div class="counter tap-fps" id="score-counter">
             <div class="counter-label">SCORE</div>
             <div id="score">0</div>
           </div>
-          <div class="counter">
+          <div class="counter tap-fps" id="squad-counter">
             <div class="counter-label">SQUAD</div>
             <div id="squad-count">0</div>
           </div>
-          <div class="counter">
+          <div class="counter" id="stage-counter">
             <div class="counter-label">STAGE</div>
             <div id="stage-count">1</div>
           </div>
@@ -29,6 +29,7 @@
           <div id="boss-hp-track"><div id="boss-hp-fill"></div></div>
         </div>
         <div id="debug-indicator" class="hidden">DEV MODE (0: Spawn Super Soldier)</div>
+        <div id="debug-super" class="hidden">+Super</div>
       </div>
       <div id="hint">Drag &nbsp;·&nbsp; A / D &nbsp;·&nbsp; &larr; / &rarr; to steer &nbsp;·&nbsp; P to pause &nbsp;·&nbsp; F for FPS &nbsp;·&nbsp; G dev mode</div>
       <div id="version-label"></div>

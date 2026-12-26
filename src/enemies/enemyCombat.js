@@ -36,6 +36,7 @@ export const combatMethods = {
       alive: true,
       index,
       elite: true,
+      _debug: true, // v1.5.0: keeps fog culling off the reserved slot
     };
     this.enemies.push(e);
     this._debugElites.push(e);

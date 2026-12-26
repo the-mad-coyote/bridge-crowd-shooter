@@ -99,11 +99,12 @@ export const alienMethods = {
   },
 
   /**
-   * Write one enemy's far-tier alien matrices (position + facing). The baked
-   * geometries already include the template scale + ground offset, so the
-   * instance matrix is a plain position + Y-rotation at y = 0 — elites are
-   * scaled up by `elite.scale` (the baked offset scales with it, keeping them
-   * standing on the deck).
+   * Write one enemy's far-tier alien matrices at its COMPACT slot `e.index`
+   * (v1.5.0). The far tier is a dense, fog-culled array: `_cullFarTier`
+   * rebuilds it every frame from the living enemies inside the fog window,
+   * so `e.index` is always a valid slot below `alienBodyInst.count` — no
+   * gaps, no zero-scale padding, and all four batches (body/head/eyes/
+   * halo) stay index-synced by construction.
    */
   _writeAlienMatrix(e) {
     if (!this.alienBodyInst) return;
@@ -116,6 +117,68 @@ export const alienMethods = {
     if (this.alienEyeInst) this.alienEyeInst.setMatrixAt(e.index, _mat4);
     if (this.alienEyeGlowInst) this.alienEyeGlowInst.setMatrixAt(e.index, _mat4);
     this._matrixDirty = true;
+  },
+
+  /**
+   * Zero-scale one enemy's matrices in BOTH tiers (primitive fallback +
+   * far-tier alien batches). Used when an enemy dies or is claimed by the
+   * near pool; the compact far-tier rebuild (`_cullFarTier`) drops it from
+   * the dense array on the next frame anyway.
+   */
+  _hideEnemy(e) {
+    _mat4.compose(_vPos.set(e.x, 0, e.z), _quat.identity(), _vZero);
+    if (this.bodyInst) {
+      this.bodyInst.setMatrixAt(e.index, _mat4);
+      this.headInst.setMatrixAt(e.index, _mat4);
+    }
+    if (this.alienBodyInst) {
+      this.alienBodyInst.setMatrixAt(e.index, _mat4);
+      this.alienHeadInst.setMatrixAt(e.index, _mat4);
+      if (this.alienEyeInst) this.alienEyeInst.setMatrixAt(e.index, _mat4);
+      if (this.alienEyeGlowInst) this.alienEyeGlowInst.setMatrixAt(e.index, _mat4);
+    }
+    this._matrixDirty = true;
+  },
+
+  /**
+   * v1.5.0: fog-line culling for the far-tier instanced batches. Rebuilds
+   * the dense instance array from the living, non-pooled enemies inside the
+   * fog window [squadZ - fogCullAhead, squadZ + fogCullBehind] and shrinks
+   * every batch's `.count` to the visible set, so distant carpet enemies
+   * hidden by the fog cost zero vertex work. All four batches (body, head,
+   * red eyes, night halo) are rewritten in lockstep — index i in one is
+   * index i in all — and `_syncAlienEyeInstances` mirrors the count.
+   * Enemies outside the window keep their stale matrices but sit above
+   * `.count`, so they are never drawn; re-entering the window re-compacts
+   * them in via `_writeAlienMatrix`.
+   *
+   * Skipped from the dense array (each for a distinct reason):
+   *  - `e._pooled` / `!e.alive` — drawn by the near-tier clone pool or dead;
+   *  - `e._eliteShown` — a near-band elite renders as a dedicated 3x clone
+   *    (_syncEliteModels), so an instance here would double-draw it;
+   *  - `e._debug` — debug-spawned Super Soldiers keep their reserved
+   *    instance slots (`_debugSlotBase + n`) and render via their near-band
+   *    clone; compaction must never steal a reserved slot.
+   */
+  _cullFarTier(squadZ) {
+    if (!this.alienBodyInst) return;
+    const { fogCullAhead, fogCullBehind } = SETTINGS.enemies;
+    const zMin = squadZ - fogCullAhead;
+    const zMax = squadZ + fogCullBehind;
+    let idx = 0;
+    for (const e of this.enemies) {
+      if (!e.alive || e._pooled || e._debug || e._eliteShown) continue;
+      if (e.z < zMin || e.z > zMax) continue;
+      e.index = idx++;
+      this._writeAlienMatrix(e);
+    }
+    if (this.alienBodyInst.count !== idx) {
+      this.alienBodyInst.count = idx;
+      this.alienHeadInst.count = idx;
+      if (this.alienEyeInst) this.alienEyeInst.count = idx;
+      if (this.alienEyeGlowInst) this.alienEyeGlowInst.count = idx;
+      this._matrixDirty = true;
+    }
   },
 
   /**
@@ -284,7 +347,12 @@ export const alienMethods = {
       slot.wrap.rotation.y = e.rotY;
     }
 
-    // 4. v1.3.5: copy the body batch onto the eye batch 1:1 (matrices +
+    // 4. v1.5.0: fog-line culling — rebuild the dense far-tier instance
+    //    array from the enemies inside the fog window and shrink every
+    //    batch's count to the visible set.
+    this._cullFarTier(squadZ);
+
+    // 5. v1.3.5: copy the body batch onto the eye batch 1:1 (matrices +
     //    count) and flag the upload, so every distant eye matches its
     //    alien body with zero drift and disappears immediately when the
     //    alien dies or enters the near pool (zero-scale slots included).
