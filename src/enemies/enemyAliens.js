@@ -72,16 +72,24 @@ export const alienMethods = {
     this.alienHeadInst = new THREE.InstancedMesh(alienState.headGeo, alienState.material, count);
     this.alienBodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.alienHeadInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // v1.5.1: disable frustum culling on all far-tier batches — Three.js
+    // culls an InstancedMesh by its initial origin boundingSphere, so as the
+    // squad advances down -Z the whole batch gets culled and distant aliens
+    // (and their glowing eyes) vanish.
+    this.alienBodyInst.frustumCulled = false;
+    this.alienHeadInst.frustumCulled = false;
     // v1.3.0: far-tier glowing red eye overlay (shares the head batch matrices).
     if (alienState.eyeGeoFar && alienState.eyeMat) {
       this.alienEyeInst = new THREE.InstancedMesh(alienState.eyeGeoFar, alienState.eyeMat, count);
       this.alienEyeInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.alienEyeInst.frustumCulled = false; // v1.5.1
       this.alienEyeInst.visible = this._eyesNight;
     }
     // v1.4.2: additive halo glow batch (shares the eye batch matrices).
     if (alienState.eyeGlowGeoFar && alienState.eyeGlowMat) {
       this.alienEyeGlowInst = new THREE.InstancedMesh(alienState.eyeGlowGeoFar, alienState.eyeGlowMat, count);
       this.alienEyeGlowInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.alienEyeGlowInst.frustumCulled = false; // v1.5.1
       this.alienEyeGlowInst.visible = this._eyesNight;
     }
     for (const e of this.enemies) this._writeAlienMatrix(e);

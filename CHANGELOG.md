@@ -3,6 +3,19 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.5.1]
+- **Fix:** distant alien eyes (and the whole far-tier carpet) no longer
+  vanish as the player advances — Three.js frustum-culls an InstancedMesh by
+  its initial origin boundingSphere, so `frustumCulled = false` is now set on
+  all four far-tier batches (body, head, eyes, eyeGlow halo) in
+  `enemyAliens.js`; the eye/halo batches keep copying the exact farCount
+  matrices, mirroring `.count` and flagging `instanceMatrix.needsUpdate`
+  every frame at night (`_syncAlienEyeInstances`).
+- **Perf:** trimmed the near alien SkinnedMesh pool 120 → 40 and
+  `model.nearRange` 125 → 60 in `src/settings.js` — draw calls drop from
+  ~777 to ~250 and triangles to ~250k while all nearby aliens remain fully
+  animated.
+
 ## [1.5.0]
 - **Perf:** fog-line culling for the far-tier instanced alien batches.
   `enemyAliens.js` gains `_cullFarTier(squadZ)` (step 4 of `_syncAlienModels`,

@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.5.0';
+export const GAME_VERSION = '1.5.1';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -242,8 +242,8 @@ export const SETTINGS = {
     // fallback for load failures.
     model: {
       url: '/models/character-alien.glb',
-      nearRange: 125, // |Δz| band around the squad served by the animated pool
-      poolSize: 120, // bounded number of animated SkeletonUtils.clone wrappers
+      nearRange: 60, // v1.5.1: trimmed from 125 — smaller animated near band
+      poolSize: 40, // v1.5.1: trimmed from 120 (SkinnedMesh draw-call budget)
       height: 1.35, // target world height (matches the primitive enemy soldiers)
       idleClip: 'idle',
       walkClip: 'walk',
