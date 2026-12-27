@@ -1,6 +1,10 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.6 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.7 · Vite + vanilla ES modules + three.js
+
+Barrel explosions keep their large 9-unit 5× blast against enemies/boss, but
+friendly-fire is point-blank only: soldiers beyond 2.2 units from a detonated
+barrel are never hurt, so shooting barrels from a safe distance is safe.
 
 Fallen soldiers fall radially outward from the squad center (or blast origin)
 and are separated to ≥0.65 units so bodies never clip; barrel blasts scatter

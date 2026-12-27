@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.9.6';
+export const GAME_VERSION = '1.9.7';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -130,7 +130,10 @@ export const SETTINGS = {
     // v1.9.4: 5x blast — 25 damage (kills regulars, heavily wounds 35-HP elites),
     // radius 9 (~1.8x the previous ~5 blast), scaled fireball/shake in barrels.js.
     explosionDamage: 25,
-    blastRadius: 9,
+    blastRadius: 9, // enemy-only: large 5x blast vs aliens/boss (enemies.applyBlast)
+    // v1.9.7: squad friendly-fire is point-blank only — soldiers farther than
+    // this from the barrel center are never hurt by a shot/detonated barrel.
+    squadDangerRadius: 2.2,
     blastParticleCount: 50,
     blastParticleSpeed: 1.6,
     // Procedural spawn list (built by level.js): one barrel per step,

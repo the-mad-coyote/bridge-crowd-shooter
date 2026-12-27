@@ -3,6 +3,9 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.7]
+- **Point-blank squad friendly-fire:** barrel explosions now only damage player soldiers within `squadDangerRadius` 2.2 units of the barrel center (or direct contact); the large 9-unit 5× `blastRadius` / 25 damage is retained for enemies and the boss, so shooting barrels from a safe distance wipes alien clusters without killing the squad.
+
 ## [1.9.6]
 - **Separate fallen soldiers:** dying soldiers fall radially outward from the squad center (yaw from fall direction) with 2D separation (minDist 0.65, clamped inside bridge rails) so bodies never clip/stack.
 - **Blast knockback:** barrel explosions (`blastKill`) impart radial knockback velocity plus an upward `vy` arc before landing; contact detonations and shot barrels both scatter nearby soldiers.

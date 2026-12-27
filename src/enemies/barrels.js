@@ -124,10 +124,11 @@ export class BarrelManager {
     playExplosion(Math.abs(b.mesh.position.z - this.crowd.center.z)); // v1.6.2: distance-attenuated blast
     if (this.onBarrelDestroyed) this.onBarrelDestroyed();
     if (this.onExplosion) this.onExplosion(b.mesh.position.x, b.mesh.position.z); // v1.9.4: 5x blast
-    // v1.9.6: scatter any squad soldiers caught in the blast radius.
+    // v1.9.7: squad friendly-fire is point-blank only (squadDangerRadius,
+    // dist <= 2.2) — the large blastRadius applies to enemies only.
     if (this.crowd?.blastKill) {
-      const r = SETTINGS.barrels.blastRadius;
-      const n = this.crowd.soldiers.filter((s) => (s.position.x - b.mesh.position.x) ** 2 + (s.position.z - b.mesh.position.z) ** 2 < r * r).length;
+      const r = SETTINGS.barrels.squadDangerRadius;
+      const n = this.crowd.soldiers.filter((s) => (s.position.x - b.mesh.position.x) ** 2 + (s.position.z - b.mesh.position.z) ** 2 <= r * r).length;
       if (n) this.crowd.blastKill(n, b.mesh.position.x, b.mesh.position.z);
     }
     this.effects.burst(b.mesh.position, 0xff8844, SETTINGS.barrels.blastParticleCount, SETTINGS.barrels.blastParticleSpeed); // v1.9.4: scaled fireball
@@ -149,8 +150,13 @@ export class BarrelManager {
     this.group.remove(b.hp.sprite);
     b.hp.sprite.material.map.dispose();
     b.hp.sprite.material.dispose();
-    if (this.crowd?.blastKill) this.crowd.blastKill(2, b.mesh.position.x, b.mesh.position.z); // v1.9.6: radial knockback + vy arc
-    else if (this.crowd) this.crowd.remove(2);
+    // v1.9.7: contact is point-blank by definition, but still only kill
+    // soldiers actually within squadDangerRadius of the barrel center.
+    if (this.crowd?.blastKill) {
+      const r = SETTINGS.barrels.squadDangerRadius;
+      const n = this.crowd.soldiers.filter((s) => (s.position.x - b.mesh.position.x) ** 2 + (s.position.z - b.mesh.position.z) ** 2 <= r * r).length;
+      if (n) this.crowd.blastKill(Math.min(2, n), b.mesh.position.x, b.mesh.position.z);
+    } else if (this.crowd) this.crowd.remove(2);
   }
 
   _spawnPickup(x, z) {
