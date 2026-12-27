@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.9.3';
+export const GAME_VERSION = '1.9.4';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -118,6 +118,12 @@ export const SETTINGS = {
     radius: 0.65,
     height: 1.5,
     bulletDamage: 1,
+    // v1.9.4: 5x blast — 25 damage (kills regulars, heavily wounds 35-HP elites),
+    // radius 9 (~1.8x the previous ~5 blast), scaled fireball/shake in barrels.js.
+    explosionDamage: 25,
+    blastRadius: 9,
+    blastParticleCount: 50,
+    blastParticleSpeed: 1.6,
     // Procedural spawn list (built by level.js): one barrel per step,
     // cycling through these lateral offsets
     procedural: { startZ: -40, spacing: 150, endZOffset: 140, xs: [-2.5, 2.5, 0] },

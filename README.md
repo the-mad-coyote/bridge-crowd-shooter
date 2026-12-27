@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.3 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.4 · Vite + vanilla ES modules + three.js
 
 Moon (y 18) and Sun (y 26) lowered so both discs stay fully visible above
 the horizon without top-edge clipping. On wipeout, soldiers collapse

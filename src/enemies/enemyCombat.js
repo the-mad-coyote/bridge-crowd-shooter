@@ -244,6 +244,31 @@ export const combatMethods = {
     return false;
   },
 
+  /** v1.9.4: barrel blast AoE — 5x damage, ~1.8x radius, linear falloff. */
+  applyBlast(x, z) {
+    const cfg = SETTINGS.barrels;
+    const r = cfg.blastRadius;
+    const hit = (e) => {
+      if (!e.alive) return;
+      const d = Math.hypot(e.x - x, e.z - z);
+      if (d > r) return;
+      e.hpLeft -= cfg.explosionDamage * (1 - 0.5 * (d / r));
+      if (e.hpLeft <= 0) {
+        if (!e.elite) playEnemyDie(Math.abs(e.z - this._squadZ));
+        this.effects.burst(_enemyPos.set(e.x, e.elite ? 2.4 : 0.8, e.z), 0xff6655, e.elite ? 16 : 8, e.elite ? 1.1 : 0.6);
+        this._removeEnemy(e);
+        if (this.onEnemyKilled) this.onEnemyKilled();
+      } else if (e.elite && e._eliteView) e._eliteView.hpLabel.set(String(Math.ceil(e.hpLeft)));
+    };
+    for (const e of this.enemies) hit(e);
+    for (const e of this._debugElites) hit(e);
+    const boss = this.boss;
+    if (boss && boss.alive && Math.hypot(boss.mesh.position.x - x, boss.mesh.position.z - z) <= r) {
+      boss.hpLeft -= cfg.explosionDamage;
+      if (boss.hpLeft <= 0) this._defeatBoss(); else boss.hp.set(String(Math.ceil(boss.hpLeft)));
+    }
+  },
+
   update(dt, crowdCenter) {
     const cfg = SETTINGS.enemies;
     this._squadZ = crowdCenter.z;

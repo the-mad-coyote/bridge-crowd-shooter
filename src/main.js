@@ -91,7 +91,8 @@ projectiles.onHit = (pos) => barrels.hitTest(pos) || enemies.hitTest(pos);
 enemies.onEnemyKilled = () => { score += SETTINGS.score.enemyKill; };
 barrels.onBarrelDestroyed = () => { score += SETTINGS.score.barrel; };
 let cameraShake = 0; // v1.9.1: barrel contact detonation
-barrels.onContactExplosion = () => { cameraShake = 0.4; };
+barrels.onContactExplosion = () => { cameraShake = 1.0; }; // v1.9.4: 5x blast shake
+barrels.onExplosion = (x, z) => { enemies.applyBlast(x, z); cameraShake = Math.max(cameraShake, 0.8); };
 
 // --- HUD -------------------------------------------------------------------------
 const squadCountEl = document.getElementById('squad-count');

@@ -366,9 +366,9 @@ export class Crowd {
       const e = 1 - (1 - d.t) * (1 - d.t); // ease-out
       d.mesh.rotation.x = -Math.PI / 2 * e;
       d.mesh.rotation.z = 0.35 * d.dir * e;
-      d.mesh.position.y = -0.15 * e;
+      d.mesh.position.y = 0.30 * e; // v1.9.4: rest on deck top, not sunk into planks
       if (d.mesh.userData.mixer) d.mesh.userData.mixer.update(dt);
-      if (d.t >= 1) { this.group.remove(d.mesh); this.dying.splice(i, 1); }
+      // v1.9.4: keep settled fallen soldiers visible through Game Over pause until reset()
     }
   }
 

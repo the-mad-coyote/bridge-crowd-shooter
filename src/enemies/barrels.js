@@ -62,6 +62,7 @@ export class BarrelManager {
     this.pickups = [];
     this.onBarrelDestroyed = null; // set by main.js (scoring)
     this.onContactExplosion = null; // v1.9.1: set by main.js (camera shake)
+    this.onExplosion = null; // v1.9.4: set by main.js (AoE blast + shake), (x, z) => void
 
     const cfg = SETTINGS.barrels;
     this.barrelGeo = new THREE.CylinderGeometry(cfg.radius, cfg.radius * 1.08, cfg.height, 14);
@@ -122,7 +123,8 @@ export class BarrelManager {
     b.alive = false;
     playExplosion(Math.abs(b.mesh.position.z - this.crowd.center.z)); // v1.6.2: distance-attenuated blast
     if (this.onBarrelDestroyed) this.onBarrelDestroyed();
-    this.effects.burst(b.mesh.position, 0xff8844, 10, 0.8);
+    if (this.onExplosion) this.onExplosion(b.mesh.position.x, b.mesh.position.z); // v1.9.4: 5x blast
+    this.effects.burst(b.mesh.position, 0xff8844, SETTINGS.barrels.blastParticleCount, SETTINGS.barrels.blastParticleSpeed); // v1.9.4: scaled fireball
     this.group.remove(b.mesh);
     this.group.remove(b.hp.sprite);
     b.hp.sprite.material.map.dispose();
@@ -135,7 +137,8 @@ export class BarrelManager {
     b.alive = false;
     playExplosion(0);
     if (this.onContactExplosion) this.onContactExplosion();
-    this.effects.burst(b.mesh.position, 0xff8844, 14, 1.0);
+    if (this.onExplosion) this.onExplosion(b.mesh.position.x, b.mesh.position.z); // v1.9.4: 5x blast
+    this.effects.burst(b.mesh.position, 0xff8844, SETTINGS.barrels.blastParticleCount, SETTINGS.barrels.blastParticleSpeed); // v1.9.4: scaled fireball
     this.group.remove(b.mesh);
     this.group.remove(b.hp.sprite);
     b.hp.sprite.material.map.dispose();

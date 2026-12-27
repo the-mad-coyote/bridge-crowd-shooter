@@ -3,6 +3,11 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.4]
+- **Unclip Moon/Sun halo:** Moon y 18→23, Sun y 26→31 (initial + per-frame anchor); halo `depthWrite: false` (already) plus `renderOrder` 1/2 so disc/halo draw in front of the far water plane.
+- **Fallen soldiers rest on deck:** `updateDying` lifts `position.y` 0→0.30 during the collapse and keeps settled bodies visible through the Game Over pause until `reset()`.
+- **5x barrel blast:** new AoE `applyBlast` — 25 damage (linear falloff), radius 9 (~1.8x), 50-particle fireball, camera shake 0.8–1.0; applies to bullet-destroyed and contact detonations.
+
 ## [1.9.3]
 - **Lower sky discs:** Moon y 34→18, Sun y 42→26 (initial + per-frame anchor) so both sit fully above the horizon without top-edge clipping.
 - **Dramatic soldier fall:** deaths keep the mesh in-scene, play a die/fall clip if present, otherwise collapse `rotation.x` to `-Math.PI/2` over ~0.55s (rifle tilts with the root) before hiding.
