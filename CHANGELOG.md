@@ -3,6 +3,10 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.17]
+- **Tighten eye-glow facing cull:** facing check raised from `Math.cos(enemy.yaw) > 0.05` to `> 0.28` (near pool, far-tier write, and far-tier cull) so eyes/night halos hide as soon as an alien turns sideways or away; eye-glow material explicitly `depthTest: true` and recycled pool eye/glow children reset to `visible = false`. Eye/glow face coordinates unchanged.
+- **Elite shield/sword across full view range:** `elite.nearRange` raised to 135 (matching visible fog range) with `elite.poolSize: 8`, and `_syncEliteModels` now uses `elite.nearRange` instead of `model.nearRange` (48), so distant Super Soldiers render with shield and sword immediately.
+
 ## [1.9.16]
 - **Hide alien eyes/glow when turned away:** near-pool red eyes gated by `Math.cos(enemy.yaw) > 0.05` (glow additionally night-only) and far-tier `alienEyeInst`/`alienEyeGlowInst` matrices written only for facing aliens via a dedicated `eyeCount`, preventing back-of-head bleed-through and saving mobile GPU fillrate. Eye/glow face coordinates unchanged.
 

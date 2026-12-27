@@ -87,6 +87,7 @@ export const alienMethods = {
     }
     // v1.4.2: additive halo glow batch (shares the eye batch matrices).
     if (alienState.eyeGlowGeoFar && alienState.eyeGlowMat) {
+      alienState.eyeGlowMat.depthTest = true; // v1.9.17: occluded by head when turned away
       this.alienEyeGlowInst = new THREE.InstancedMesh(alienState.eyeGlowGeoFar, alienState.eyeGlowMat, count);
       this.alienEyeGlowInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.alienEyeGlowInst.frustumCulled = false; // v1.5.1
@@ -126,8 +127,8 @@ export const alienMethods = {
     _mat4.compose(_vPos.set(e.x, 0, e.z), _quat, _vScale.setScalar(s));
     this.alienBodyInst.setMatrixAt(e.index, _mat4);
     this.alienHeadInst.setMatrixAt(e.index, _mat4);
-    // v1.9.16: skip eye/glow matrices when turned away (back-of-head bleed + fillrate).
-    const facingCamera = Math.cos(e.yaw ?? yaw) > 0.05;
+    // v1.9.17: skip eye/glow matrices when turned away (back-of-head bleed + fillrate).
+    const facingCamera = Math.cos(e.yaw ?? yaw) > 0.28;
     if (facingCamera) {
       const ei = eyeIndex ?? e.index;
       if (this.alienEyeInst) this.alienEyeInst.setMatrixAt(ei, _mat4);
@@ -190,7 +191,7 @@ export const alienMethods = {
       if (!e.alive || e._pooled || e._debug || e._eliteShown) continue;
       if (e.z < zMin || e.z > zMax) continue;
       e.index = idx++;
-      const facingCamera = Math.cos(e.yaw ?? e.rotY ?? 0) > 0.05;
+      const facingCamera = Math.cos(e.yaw ?? e.rotY ?? 0) > 0.28;
       this._writeAlienMatrix(e, facingCamera ? eyeCount++ : undefined);
     }
     const glowCount = this._eyesNight ? eyeCount : 0;
@@ -244,6 +245,10 @@ export const alienMethods = {
     }
     slot.enemy = null;
     slot.wrap.visible = false;
+    // v1.9.17: reset recycled pool eye/glow so stale halos never flash on turned heads.
+    slot.body.traverse((obj) => {
+      if (obj.name === 'alien-eyes' || obj.name === 'alien-eyes-glow') obj.visible = false;
+    });
     if (slot.mixer) slot.mixer.stopAllAction();
     this._resetAlienPose(slot.body);
   },
@@ -352,8 +357,8 @@ export const alienMethods = {
       if (slot.mixer) slot.mixer.update(dt);
       slot.wrap.position.set(e.x, 0, e.z);
       slot.wrap.rotation.y = e.rotY;
-      // v1.9.16: hide eyes/glow when turned away (positions untouched).
-      const facingCamera = Math.cos(e.yaw ?? e.rotY ?? 0) > 0.05;
+      // v1.9.17: hide eyes/glow when turned away (positions untouched).
+      const facingCamera = Math.cos(e.yaw ?? e.rotY ?? 0) > 0.28;
       slot.body.traverse((obj) => {
         if (obj.name === 'alien-eyes') obj.visible = facingCamera;
         else if (obj.name === 'alien-eyes-glow') obj.visible = this._eyesNight && facingCamera;

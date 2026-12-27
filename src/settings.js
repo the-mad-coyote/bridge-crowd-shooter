@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.9.16';
+export const GAME_VERSION = '1.9.17';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -235,7 +235,8 @@ export const SETTINGS = {
     // Regular enemies within `clearanceRadius` (XZ) of an elite are dropped at
     // spawn so nothing clips into the 3x body + shield.
     elite: {
-      poolSize: 6, // v1.8.1: max concurrent pooled 3x Super Soldier views
+      nearRange: 135, // v1.9.17: full visible fog range so shield/sword show from afar
+      poolSize: 8, // v1.9.17: max concurrent pooled 3x Super Soldier views (few per stage)
       everyNWaves: 3, // deterministic cadence: one elite every Nth eligible wave
       firstEliteProgress: 0.25, // no elites before this fraction of the bridge length
       clearanceRadius: 2.0, // regular enemies this close (XZ) to an elite are removed

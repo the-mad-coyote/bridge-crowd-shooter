@@ -246,7 +246,7 @@ export const eliteMethods = {
    */
   _syncEliteModels(squadZ, dt) {
     if (!alienState.template) return;
-    const nearRange = SETTINGS.enemies.model.nearRange;
+    const nearRange = SETTINGS.enemies.elite.nearRange ?? SETTINGS.enemies.model.nearRange;
     const cap = SETTINGS.enemies.elite.poolSize ?? 6;
     // v1.8.1: Z-window only, nearest-first, capped at the pooled view count.
     const [eLo, eHi] = this.getActiveEnemyRange(squadZ, nearRange, nearRange);
