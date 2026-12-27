@@ -114,7 +114,7 @@ export const alienMethods = {
    * gaps, no zero-scale padding, and all four batches (body/head/eyes/
    * halo) stay index-synced by construction.
    */
-  _writeAlienMatrix(e) {
+  _writeAlienMatrix(e, eyeIndex) {
     if (!this.alienBodyInst) return;
     const s = e.elite ? SETTINGS.enemies.elite.scale : 1;
     // v1.9.13: eyes/glow share the exact yaw (e.rotY) local space of body/head
@@ -126,8 +126,13 @@ export const alienMethods = {
     _mat4.compose(_vPos.set(e.x, 0, e.z), _quat, _vScale.setScalar(s));
     this.alienBodyInst.setMatrixAt(e.index, _mat4);
     this.alienHeadInst.setMatrixAt(e.index, _mat4);
-    if (this.alienEyeInst) this.alienEyeInst.setMatrixAt(e.index, _mat4);
-    if (this.alienEyeGlowInst) this.alienEyeGlowInst.setMatrixAt(e.index, _mat4);
+    // v1.9.16: skip eye/glow matrices when turned away (back-of-head bleed + fillrate).
+    const facingCamera = Math.cos(e.yaw ?? yaw) > 0.05;
+    if (facingCamera) {
+      const ei = eyeIndex ?? e.index;
+      if (this.alienEyeInst) this.alienEyeInst.setMatrixAt(ei, _mat4);
+      if (this.alienEyeGlowInst && this._eyesNight) this.alienEyeGlowInst.setMatrixAt(ei, _mat4);
+    }
     this._matrixDirty = true;
   },
 
@@ -178,19 +183,22 @@ export const alienMethods = {
     const zMin = squadZ - fogCullAhead;
     const zMax = squadZ + fogCullBehind;
     let idx = 0;
+    let eyeCount = 0;
     const [fLo, fHi] = this.getActiveEnemyRange(squadZ, fogCullAhead, fogCullBehind);
     for (let fi = fLo; fi < fHi; fi++) {
       const e = this.enemies[fi];
       if (!e.alive || e._pooled || e._debug || e._eliteShown) continue;
       if (e.z < zMin || e.z > zMax) continue;
       e.index = idx++;
-      this._writeAlienMatrix(e);
+      const facingCamera = Math.cos(e.yaw ?? e.rotY ?? 0) > 0.05;
+      this._writeAlienMatrix(e, facingCamera ? eyeCount++ : undefined);
     }
-    if (this.alienBodyInst.count !== idx) {
+    const glowCount = this._eyesNight ? eyeCount : 0;
+    if (this.alienBodyInst.count !== idx || (this.alienEyeInst && this.alienEyeInst.count !== eyeCount) || (this.alienEyeGlowInst && this.alienEyeGlowInst.count !== glowCount)) {
       this.alienBodyInst.count = idx;
       this.alienHeadInst.count = idx;
-      if (this.alienEyeInst) this.alienEyeInst.count = idx;
-      if (this.alienEyeGlowInst) this.alienEyeGlowInst.count = idx;
+      if (this.alienEyeInst) this.alienEyeInst.count = eyeCount;
+      if (this.alienEyeGlowInst) this.alienEyeGlowInst.count = glowCount;
       this._matrixDirty = true;
     }
   },
@@ -344,6 +352,12 @@ export const alienMethods = {
       if (slot.mixer) slot.mixer.update(dt);
       slot.wrap.position.set(e.x, 0, e.z);
       slot.wrap.rotation.y = e.rotY;
+      // v1.9.16: hide eyes/glow when turned away (positions untouched).
+      const facingCamera = Math.cos(e.yaw ?? e.rotY ?? 0) > 0.05;
+      slot.body.traverse((obj) => {
+        if (obj.name === 'alien-eyes') obj.visible = facingCamera;
+        else if (obj.name === 'alien-eyes-glow') obj.visible = this._eyesNight && facingCamera;
+      });
     }
 
     // 4. v1.5.0: fog-line culling — rebuild the dense far-tier instance

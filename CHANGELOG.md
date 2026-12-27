@@ -3,6 +3,9 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.16]
+- **Hide alien eyes/glow when turned away:** near-pool red eyes gated by `Math.cos(enemy.yaw) > 0.05` (glow additionally night-only) and far-tier `alienEyeInst`/`alienEyeGlowInst` matrices written only for facing aliens via a dedicated `eyeCount`, preventing back-of-head bleed-through and saving mobile GPU fillrate. Eye/glow face coordinates unchanged.
+
 ## [1.9.15]
 - **No clipping into stationary front rows:** post-movement 2D separation (3 iterations, minDist 0.85) now tests every moving enemy against all nearby alive enemies in the active window (moving + stationary) instead of only mover-vs-mover pairs. Movers overlapping a stationary enemy take the full push outward/back so they flow around the flanks; mover-vs-mover overlaps split 50/50. Results are clamped inside bridge rails and outside active dividers (abs(x) ≥ 0.5).
 
