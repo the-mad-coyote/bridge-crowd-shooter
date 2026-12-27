@@ -1,9 +1,10 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.1 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.2 · Vite + vanilla ES modules + three.js
 
-Hold-the-Line: the squad halts on front-line enemies while near enemies charge
-in; slower march, half-length bridge, and fairer early-bridge spawns.
+Moon and Sun discs anchored 210 units ahead of the camera (inside
+`camera.far` = 320) and re-anchored after camera smoothing each frame, so
+lateral steering never clips them past the far plane.
 
 Cross the bridge, grow your squad with "+1" pads and gates, mow down the
 stationary enemy horde and defeat the stage boss. Your squad marches as

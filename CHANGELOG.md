@@ -3,6 +3,9 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.2]
+- **Moon/Sun far clipping:** discs anchored at `camera.position.z - 210` (inside `camera.far` = 320, `frustumCulled = false`, `fog: false`) and re-anchored to the camera after smoothing each frame, so lateral steering/yaw no longer pushes them past the far plane; starfield radius reduced to 200.
+
 ## [1.9.1]
 - **Sky anchor:** Moon follows camera X and Z every frame (frustumCulled=false); new DaySky sun disc/halo in day mode with a shimmering golden-white sun reflection path on the water.
 - **Barrel contact:** intact barrels detonate on squad contact (explosion FX, camera shake, playExplosion(0), -2 soldiers, game over at 0).

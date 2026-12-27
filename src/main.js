@@ -39,7 +39,7 @@ const camera = new THREE.PerspectiveCamera(
   cam.fov,
   window.innerWidth / window.innerHeight,
   0.1,
-  SETTINGS.sky.fogFar + 40 // v1.8.0: fog hides everything beyond ~300
+  320 // v1.9.2: Moon/Sun anchored 210 ahead of camera — well inside far
 );
 camera.position.set(0, cam.height, SETTINGS.crowd.startZ + cam.distance);
 
@@ -408,9 +408,6 @@ function frame() {
     }
   }
 
-  // Water keeps following the squad even on the start screen
-  bridge.update(elapsed, crowd.center.z, camera);
-
   // Sun + night fill follow the squad. The light position is snapped to a
   // 0.5-unit grid so sub-texel movement never makes shadows shimmer.
   const snapZ = Math.round(crowd.center.z * 2) / 2;
@@ -458,6 +455,10 @@ function frame() {
     }
     camera.lookAt(crowd.center.x, 1.2, crowd.center.z - cam.lookAhead);
   }
+
+  // v1.9.2: after camera smoothing — Moon/Sun re-anchor to settled camera
+  // position every frame, so lateral steering never clips them past far.
+  bridge.update(elapsed, crowd.center.z, camera);
 
   refreshHud();
   // v1.4.2: plain renderer path for both day and night (bloom composer removed)
