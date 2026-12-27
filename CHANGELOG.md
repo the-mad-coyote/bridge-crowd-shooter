@@ -3,6 +3,14 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.7.4]
+- **Fix:** removed the `floor()` cell-hash sparkle (blocky daytime pixels) and
+  replaced the fragment ripple field with domain-warped, non-repeating ridged
+  waves at non-orthogonal angles (0.35/1.15/2.05/2.85 rad) — smooth flowing
+  crests, subtle silver-blue moonlight glints at night, golden-turquoise sun
+  glints by day. Deep-azure daytime horizon: sky zenith `#1e78c8`, horizon and
+  fog `#3a9bdc` (water fades via native fog to the same color) — no whitish band.
+
 ## [1.7.3]
 - **Fix:** scaled water wave frequencies by 2.2x (0.21/0.33/0.55/0.90 →
   0.462/0.726/1.21/1.98) in the vertex displacement, analytic normals and

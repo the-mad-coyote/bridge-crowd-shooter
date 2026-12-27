@@ -94,19 +94,19 @@ varying vec3 vWaveNormal;
 #include <fog_pars_fragment>
 ${OCTaves}
 
-float hash21(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-// Fragment-side ripple field: the same four diagonal octaves (normalized to
-// roughly [-1, 1]) sampled per-pixel so fine ripples stay crisp even though
-// the vertex grid is coarse. Breaks up any parallel-band artifact.
+// v1.7.4: domain-warped, non-repeating ripple field. No floor()/cell hash —
+// smooth ridged waves at non-orthogonal angles, warped by a low-frequency
+// sine field, so crests are irregular and flowing (no grid, no pixel blocks).
 float ripple(vec2 p) {
+  vec2 q = p * 0.14;
+  q += vec2(sin(q.y * 1.3 + uTime * 0.8), cos(q.x * 1.1 - uTime * 0.7)) * 0.55;
   float t = uTime * uSpeed;
-  return sin(dot(p, DIR_A) * 0.462 + t * 1.1) * 0.45
-       + sin(dot(p, DIR_B) * 0.726 - t * 0.9) * 0.27
-       + sin(dot(p, DIR_C) * 1.21 + t * 1.6) * 0.16
-       + sin(dot(p, DIR_D) * 1.98 - t * 2.1) * 0.09;
+  float w = 0.0;
+  w += (1.0 - abs(sin(dot(q, vec2(cos(0.35), sin(0.35))) * 2.1 + t * 1.1))) * 0.45;
+  w += (1.0 - abs(sin(dot(q, vec2(cos(1.15), sin(1.15))) * 3.4 - t * 0.9))) * 0.27;
+  w += (1.0 - abs(sin(dot(q, vec2(cos(2.05), sin(2.05))) * 5.2 + t * 1.6))) * 0.16;
+  w += (1.0 - abs(sin(dot(q, vec2(cos(2.85), sin(2.85))) * 8.1 - t * 2.1))) * 0.09;
+  return w * 2.0 - 1.0; // ~[-1, 1]
 }
 
 void main() {
@@ -137,9 +137,8 @@ void main() {
   col = mix(col, vec3(0.95, 0.98, 1.0), clamp(foam, 0.0, 1.0) * mix(0.85, 0.3, uNight));
 
   // --- Day: crisp golden-white sun sparkles on the wave crests --------------
-  vec2 cell = floor(vWorldPos.xz * 1.5 + vec2(uTime * 0.7, -uTime * 0.5));
-  float tw = hash21(cell);
-  float sparkle = step(0.8, tw) * (0.5 + 0.5 * sin(uTime * 6.0 + tw * 40.0));
+  // Smooth elongated glints from the warped crest field — no cell hash.
+  float sparkle = smoothstep(0.75, 0.98, rip01) * (0.6 + 0.4 * sin(uTime * 2.0 + rip * 5.0));
   vec3 sunDir = normalize(uSunDir);
   float sunSpec = pow(max(dot(N, normalize(sunDir + V)), 0.0), 120.0);
   col += uSunGlint * sunSpec * (0.7 + 0.5 * sparkle) * (1.0 - uNight);
