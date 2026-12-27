@@ -1,6 +1,11 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.5 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.6 · Vite + vanilla ES modules + three.js
+
+Fallen soldiers fall radially outward from the squad center (or blast origin)
+and are separated to ≥0.65 units so bodies never clip; barrel blasts scatter
+soldiers with radial knockback and an upward arc. Center dividers are now
+19-unit islands with open gaps, preventing lane softlocks.
 
 Fallen soldiers now freeze completely on death-fall (`mixer.stopAllAction()`
 + `timeScale = 0`, no walk/recoil updates), and counter-marching enemies

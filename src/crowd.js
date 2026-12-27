@@ -349,30 +349,67 @@ export class Crowd {
     this.slots = computeSlots(this.soldiers.length, SETTINGS.crowd.soldierSpacing);
   }
 
-  /** v1.9.3: keep a dying mesh in the scene and collapse it over ~0.55s. */
-  _spawnDeath(s) {
-    if (!s) return;
-    this.effects.burst(s.position, SETTINGS.colors.soldierBody, 4, 0.5);
-    // v1.9.5: freeze animation on death-fall — stop all walk/hold/recoil
-    // actions so the fallen soldier lies completely still (procedural
-    // collapse in updateDying is the only motion).
-    if (s.userData.mixer) { s.userData.mixer.stopAllAction(); s.userData.mixer.timeScale = 0; }
-    s.userData.frozen = true;
-    this.dying.push({ mesh: s, t: 0, dir: Math.random() < 0.5 ? -1 : 1 });
+  /** v1.9.6: barrel blast kills nearest `n` soldiers with radial knockback. */
+  blastKill(n, ox, oz) {
+    const sorted = [...this.soldiers].sort((a, b) =>
+      ((a.position.x - ox) ** 2 + (a.position.z - oz) ** 2) - ((b.position.x - ox) ** 2 + (b.position.z - oz) ** 2));
+    for (const s of sorted.slice(0, Math.max(0, Math.round(n)))) {
+      this._spawnDeath(s, { blastFrom: { x: ox, z: oz } });
+      this.soldiers.splice(this.soldiers.indexOf(s), 1);
+    }
+    if (n > 0) this.slots = computeSlots(this.soldiers.length, SETTINGS.crowd.soldierSpacing);
   }
 
-  /** v1.9.3: advance collapsing soldiers (rotation.x -> -PI/2, rifle tilts
-   *  with the root group); hide each once the fall completes. */
+  /** v1.9.3: keep a dying mesh in the scene and collapse it over ~0.55s. */
+  _spawnDeath(s, { blastFrom = null } = {}) {
+    if (!s) return;
+    this.effects.burst(s.position, SETTINGS.colors.soldierBody, 4, 0.5);
+    if (s.userData.mixer) { s.userData.mixer.stopAllAction(); s.userData.mixer.timeScale = 0; }
+    s.userData.frozen = true;
+    // v1.9.6: fall away from blast origin, else radially outward from squad center.
+    const ox = blastFrom ? blastFrom.x : this.center.x, oz = blastFrom ? blastFrom.z : this.center.z;
+    let dx = s.position.x - ox, dz = s.position.z - oz;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-4) { const a = Math.random() * Math.PI * 2; dx = Math.cos(a); dz = Math.sin(a); }
+    else { dx /= len; dz /= len; }
+    const blast = Boolean(blastFrom);
+    this.dying.push({
+      mesh: s, t: 0, dir: Math.random() < 0.5 ? -1 : 1,
+      yaw: Math.atan2(dx, dz), vx: dx * (blast ? SETTINGS.crowd.fallenKnockback : 0.6),
+      vz: dz * (blast ? SETTINGS.crowd.fallenKnockback : 0.6),
+      vy: blast ? SETTINGS.crowd.fallenKnockbackVy : 0, airborne: blast,
+    });
+  }
+
   updateDying(dt) {
-    for (let i = this.dying.length - 1; i >= 0; i--) {
-      const d = this.dying[i];
+    const rail = SETTINGS.bridge.width / 2 - SETTINGS.bridge.railInnerX - SETTINGS.crowd.soldierRadius;
+    for (const d of this.dying) {
       d.t = Math.min(1, d.t + dt / 0.55);
-      const e = 1 - (1 - d.t) * (1 - d.t); // ease-out
+      const e = 1 - (1 - d.t) * (1 - d.t);
       d.mesh.rotation.x = -Math.PI / 2 * e;
       d.mesh.rotation.z = 0.35 * d.dir * e;
-      d.mesh.position.y = 0.30 * e; // v1.9.4: rest on deck top, not sunk into planks
-      // v1.9.5: mixer frozen in _spawnDeath — no walk/recoil updates while fallen.
-      // v1.9.4: keep settled fallen soldiers visible through Game Over pause until reset()
+      d.mesh.rotation.y = d.yaw;
+      if (d.airborne) {
+        d.vy -= 9.8 * dt; d.mesh.position.x += d.vx * dt; d.mesh.position.z += d.vz * dt;
+        d.mesh.position.y += d.vy * dt;
+        if (d.mesh.position.y <= 0.30 * e) { d.mesh.position.y = 0.30 * e; d.airborne = false; d.vx = d.vz = 0; }
+      } else {
+        d.mesh.position.x += d.vx * dt; d.mesh.position.z += d.vz * dt;
+        d.vx *= Math.exp(-6 * dt); d.vz *= Math.exp(-6 * dt);
+        d.mesh.position.y = 0.30 * e;
+      }
+      d.mesh.position.x = clamp(d.mesh.position.x, -rail, rail);
+    }
+    // v1.9.6: 2D separation so fallen bodies never clip/stack.
+    const minDist = SETTINGS.crowd.fallenMinDist;
+    for (let i = 0; i < this.dying.length; i++) for (let j = i + 1; j < this.dying.length; j++) {
+      const a = this.dying[i].mesh.position, b = this.dying[j].mesh.position;
+      let dx = b.x - a.x, dz = b.z - a.z; const dist = Math.hypot(dx, dz);
+      if (dist >= minDist) continue;
+      if (dist < 1e-4) { dx = 1; dz = 0; } else { dx /= dist; dz /= dist; }
+      const push = (minDist - dist) / 2;
+      a.x = clamp(a.x - dx * push, -rail, rail); a.z -= dz * push;
+      b.x = clamp(b.x + dx * push, -rail, rail); b.z += dz * push;
     }
   }
 

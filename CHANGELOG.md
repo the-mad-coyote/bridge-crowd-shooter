@@ -3,6 +3,11 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.6]
+- **Separate fallen soldiers:** dying soldiers fall radially outward from the squad center (yaw from fall direction) with 2D separation (minDist 0.65, clamped inside bridge rails) so bodies never clip/stack.
+- **Blast knockback:** barrel explosions (`blastKill`) impart radial knockback velocity plus an upward `vy` arc before landing; contact detonations and shot barrels both scatter nearby soldiers.
+- **Short divider islands:** divider sections shortened from 40 to 19 units with 16–35 unit open gaps, so counter-marching enemies wrap around quickly instead of lane-softlocking.
+
 ## [1.9.5]
 - **Freeze fallen soldiers:** `_spawnDeath` calls `mixer.stopAllAction()` and sets `timeScale = 0`; `updateDying` no longer updates the mixer, so collapsed soldiers lie completely still (procedural collapse only).
 - **Divider barrier for enemies:** charging enemies inside a divider Z-zone (`inDividerSection(e.z)` or `nextZ`) are clamped to their starting lane (`x <= -0.45` left, `x >= 0.45` right) and cannot cross x = 0.

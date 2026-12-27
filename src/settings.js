@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.9.5';
+export const GAME_VERSION = '1.9.6';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -28,9 +28,15 @@ export const SETTINGS = {
     railingHeight: 1.1,
     railPostSpacing: 4,
     // Lane-split sections get a center divider railing (gameplay added later)
+    // v1.9.6: short tactical islands (19 units) with 16-35 unit open gaps so
+    // counter-marching enemies wrap around quickly instead of softlocking.
+    dividerSegmentLength: 19,
+    dividerGapMin: 16,
     dividerSections: [
-      { zStart: -60, zEnd: -100 },
-      { zStart: -140, zEnd: -180 },
+      { zStart: -60, zEnd: -79 },
+      { zStart: -95, zEnd: -114 },
+      { zStart: -135, zEnd: -154 },
+      { zStart: -170, zEnd: -189 },
     ],
     // Keep-out half-width around the center divider (rail half-width + soldier
     // radius + margin). The squad and its soldiers are clamped outside ±this
@@ -77,6 +83,9 @@ export const SETTINGS = {
     fireRate: 2.5, // shots per second per soldier (round-robin staggered)
     edgeMargin: 1.0,
     soldierRadius: 0.26, // capsule radius — used by the lane-boundary clamp
+    fallenMinDist: 0.65, // v1.9.6: min XZ separation between fallen bodies
+    fallenKnockback: 3.2, // v1.9.6: blast radial knockback speed (units/s)
+    fallenKnockbackVy: 3.4, // v1.9.6: blast upward arc initial vy
     maxZStretch: 1.7, // formation Z-stretch cap when squeezed into a narrow lane
     // Animated 3D soldier model (character-soldier.glb) + rifle
     // (weapon-shooter.glb), loaded once at startup. Every soldier is a
