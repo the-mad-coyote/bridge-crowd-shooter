@@ -189,6 +189,17 @@ export class BarrelManager {
 
   update(dt, crowdCenter) {
     const u = SETTINGS.upgrades;
+    // v1.8.1: fog-distance culling — hide barrels/pickups beyond fogFar ahead.
+    const fogFar = SETTINGS.sky.fogFar;
+    for (const b of this.barrels) {
+      if (!b.alive) continue;
+      const vis = b.mesh.position.z >= crowdCenter.z - fogFar;
+      b.mesh.visible = vis;
+      b.hp.sprite.visible = vis;
+    }
+    for (const p of this.pickups) {
+      if (!p.taken) p.mesh.visible = p.label.visible = p.mesh.position.z >= crowdCenter.z - fogFar;
+    }
     for (const p of this.pickups) {
       if (p.taken) continue;
       p.t += dt;

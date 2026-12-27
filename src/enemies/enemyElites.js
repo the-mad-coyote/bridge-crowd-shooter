@@ -77,6 +77,19 @@ export const eliteMethods = {
   _buildEliteView(e) {
     if (!alienState.template || e._eliteView) return;
     const eliteCfg = SETTINGS.enemies.elite;
+    // v1.8.1: reuse a free pooled view (cap elite.poolSize) instead of cloning.
+    const free = (this._elitePool || []).find((v) => !v.enemy);
+    if (free) {
+      free.enemy = e;
+      e._eliteView = free;
+      free.time = 0;
+      free.hpLabel.set(String(Math.ceil(e.hpLeft)));
+      this._attachShield(e);
+      this._attachSword(e);
+      this._poseEliteArms(free, e);
+      return;
+    }
+    if ((this._elitePool || []).length >= (eliteCfg.poolSize ?? 6)) return;
     const wrap = new THREE.Group();
     wrap.visible = false;
     const body = skeletonClone(alienState.template); // skeleton-safe deep clone
@@ -105,7 +118,8 @@ export const eliteMethods = {
       e.z
     );
     this.group.add(hpLabel.sprite);
-    e._eliteView = { wrap, body, mixer: null, hpLabel, shield: null, sword: null, armLeft, armRight, time: 0 };
+    e._eliteView = { wrap, body, mixer: null, hpLabel, shield: null, sword: null, armLeft, armRight, time: 0, enemy: e };
+    (this._elitePool || (this._elitePool = [])).push(e._eliteView); // v1.8.1 pool
     this._attachShield(e);
     this._attachSword(e); // v1.2.0: 3x sword in the free right hand
     this._poseEliteArms(e._eliteView, e); // lock the rest + grip pose immediately
@@ -212,15 +226,14 @@ export const eliteMethods = {
     }
   },
 
-  /** Destroy an elite's near-tier view (clone + shield + HP bar sprite). */
+  /** v1.8.1: recycle the view into the pool (hidden, unbound) for reuse. */
   _removeEliteView(e) {
     const view = e._eliteView;
     if (!view) return;
     if (view.mixer) view.mixer.stopAllAction();
-    view.wrap.removeFromParent();
-    view.hpLabel.sprite.removeFromParent();
-    view.hpLabel.sprite.material.map.dispose(); // per-view canvas texture only
-    view.hpLabel.sprite.material.dispose();
+    view.wrap.visible = false;
+    view.hpLabel.sprite.visible = false;
+    view.enemy = null;
     e._eliteView = null;
   },
 
@@ -234,30 +247,46 @@ export const eliteMethods = {
   _syncEliteModels(squadZ, dt) {
     if (!alienState.template) return;
     const nearRange = SETTINGS.enemies.model.nearRange;
-    for (const e of this.enemies) {
-      if (!e.elite || !e.alive) continue;
-      if (Math.abs(e.z - squadZ) < nearRange) {
-        if (!e._eliteView) this._buildEliteView(e);
-        const v = e._eliteView;
-        if (!v) continue; // .glb failed/still loading — instanced tiers render
-        v.wrap.visible = true;
-        v.wrap.position.set(e.x, 0, e.z);
-        v.wrap.rotation.y = e.rotY;
-        if (v.mixer) v.mixer.update(dt);
-        v.time += dt;
-        this._poseEliteArms(v, e); // v1.2.0: arms mixer-free — pose + swing + bob
-        if (!e._eliteShown) {
-          e._eliteShown = true;
-          this._hideEnemy(e); // zero the instanced matrices (no double-draw)
-        }
-      } else {
-        if (e._eliteView) e._eliteView.wrap.visible = false;
-        if (e._eliteShown) {
-          e._eliteShown = false;
-          // v1.5.0: no stale-index matrix write here — the compact far-tier
-          // rebuild (_cullFarTier) re-includes this elite next frame at its
-          // new dense slot (3x scale), so nothing can clobber a live slot.
-        }
+    const cap = SETTINGS.enemies.elite.poolSize ?? 6;
+    // v1.8.1: Z-window only, nearest-first, capped at the pooled view count.
+    const [eLo, eHi] = this.getActiveEnemyRange(squadZ, nearRange, nearRange);
+    const candidates = [];
+    for (let ei = eLo; ei < eHi; ei++) {
+      const e = this.enemies[ei];
+      if (e.elite && e.alive && !e._debug && Math.abs(e.z - squadZ) < nearRange) candidates.push(e);
+    }
+    for (const e of this._debugElites) {
+      if (e.elite && e.alive && Math.abs(e.z - squadZ) < nearRange) candidates.push(e);
+    }
+    candidates.sort((a, b) => Math.abs(a.z - squadZ) - Math.abs(b.z - squadZ));
+    const shown = new Set(candidates.slice(0, cap));
+    for (const e of candidates) {
+      if (!shown.has(e)) { // beyond pool cap: recycle any view, fall back to far tier
+        if (e._eliteView) this._removeEliteView(e);
+        e._eliteShown = false;
+        continue;
+      }
+      if (!e._eliteView) this._buildEliteView(e);
+      const v = e._eliteView;
+      if (!v) continue;
+      v.wrap.visible = true;
+      v.hpLabel.sprite.visible = true;
+      v.hpLabel.sprite.position.set(e.x, SETTINGS.enemies.model.height * SETTINGS.enemies.elite.scale + 0.55, e.z);
+      v.wrap.position.set(e.x, 0, e.z);
+      v.wrap.rotation.y = e.rotY;
+      if (v.mixer) v.mixer.update(dt);
+      v.time += dt;
+      this._poseEliteArms(v, e);
+      if (!e._eliteShown) {
+        e._eliteShown = true;
+        this._hideEnemy(e);
+      }
+    }
+    // Release pooled views whose elite left the band / died (recycled, not destroyed).
+    for (const v of this._elitePool || []) {
+      const e = v.enemy;
+      if (!e || !e.alive || Math.abs(e.z - squadZ) >= nearRange) {
+        if (e && e._eliteView === v) { this._removeEliteView(e); e._eliteShown = false; }
       }
     }
   },

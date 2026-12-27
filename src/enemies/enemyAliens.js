@@ -174,7 +174,9 @@ export const alienMethods = {
     const zMin = squadZ - fogCullAhead;
     const zMax = squadZ + fogCullBehind;
     let idx = 0;
-    for (const e of this.enemies) {
+    const [fLo, fHi] = this.getActiveEnemyRange(squadZ, fogCullAhead, fogCullBehind);
+    for (let fi = fLo; fi < fHi; fi++) {
+      const e = this.enemies[fi];
       if (!e.alive || e._pooled || e._debug || e._eliteShown) continue;
       if (e.z < zMin || e.z > zMax) continue;
       e.index = idx++;
@@ -301,10 +303,12 @@ export const alienMethods = {
     if (freeSlots > 0) {
       const buf = this._assignBuf;
       buf.length = 0;
-      for (const e of this.enemies) {
+      const [nLo, nHi] = this.getActiveEnemyRange(squadZ, nearRange, nearRange);
+      for (let ni = nLo; ni < nHi; ni++) {
+        const e = this.enemies[ni];
         // Elites are excluded: they render via dedicated 3x clones
         // (_syncEliteModels) so the regular pool never double-draws them.
-        if (!e.alive || e._pooled || e.elite) continue;
+        if (!e.alive || e._pooled || e.elite || e._debug) continue;
         if (Math.abs(e.z - squadZ) >= nearRange) continue;
         buf.push(e);
       }

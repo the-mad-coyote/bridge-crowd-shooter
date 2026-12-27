@@ -7,6 +7,31 @@ import { inDividerSection } from '../utils.js';
 
 export const combatMethods = {
   /**
+   * v1.8.1: binary-search the Z-sorted enemy array (spawned non-increasing
+   * in z along -Z; splices preserve order). Returns [lo, hi) covering
+   * z in [squadZ - ahead, squadZ + behind]. Debug elites are appended out
+   * of order, so callers handle `this._debugElites` separately.
+   */
+  getActiveEnemyRange(squadZ, ahead, behind) {
+    const arr = this.enemies;
+    const zMax = squadZ + behind;
+    const zMin = squadZ - ahead;
+    let lo = 0;
+    let hi = arr.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (arr[mid].z > zMax) lo = mid + 1; else hi = mid;
+    }
+    const start = lo;
+    lo = start; hi = arr.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (arr[mid].z >= zMin) lo = mid + 1; else hi = mid;
+    }
+    return [start, lo];
+  },
+
+  /**
    * Developer-debug spawn (debug mode `0` key): embed a single Super Soldier
    * at (x, z) so the elite pipeline (3x body, riot shield, floating HP bar,
    * wide hit radius, 3-soldier clash) can be tested instantly. Draws from
@@ -141,7 +166,10 @@ export const combatMethods = {
     const eliteCfg = cfg.elite;
     // Active-range culling: bullets only ever travel ~maxRange ahead of the
     // squad, so enemies farther than activeRange away can never be hit.
-    for (const e of this.enemies) {
+    const [hLo, hHi] = this.getActiveEnemyRange(this._squadZ, cfg.activeRange, cfg.activeRange);
+    for (let hi2 = hLo; hi2 < hHi + this._debugElites.length; hi2++) {
+      const e = hi2 < hHi ? this.enemies[hi2] : this._debugElites[hi2 - hHi];
+      if (hi2 < hHi && e._debug) continue; // debug elites handled via _debugElites
       if (!e.alive) continue;
       if (Math.abs(e.z - this._squadZ) >= cfg.activeRange) continue;
       const dx = pos.x - e.x;
@@ -210,24 +238,28 @@ export const combatMethods = {
     const cfg = SETTINGS.enemies;
     this._squadZ = crowdCenter.z;
 
-    // Cull dead entries and enemies far behind the squad so the enemy list
-    // (and hit tests) stay cheap over a long carpet run.
-    for (let i = this.enemies.length - 1; i >= 0; i--) {
-      const e = this.enemies[i];
-      if (!e.alive) {
-        this.enemies.splice(i, 1);
-      } else if (e.z > crowdCenter.z + 25) {
-        if (e._eliteView) this._removeEliteView(e);
-        this._hideEnemy(e);
-        e.alive = false;
-        this.enemies.splice(i, 1);
+    // v1.8.1: cull only the Z-window (behind-prefix + fog window) instead of
+    // scanning all ~15k records; dead entries only arise inside activeRange.
+    while (this.enemies.length && this.enemies[0].z > crowdCenter.z + 25) {
+      const e = this.enemies[0];
+      if (e._eliteView) this._removeEliteView(e);
+      this._hideEnemy(e);
+      e.alive = false;
+      this.enemies.shift();
+    }
+    {
+      const [cLo, cHi] = this.getActiveEnemyRange(crowdCenter.z, cfg.fogCullAhead, 25);
+      for (let i = cHi - 1; i >= cLo; i--) {
+        const e = this.enemies[i];
+        if (!e.alive) this.enemies.splice(i, 1);
       }
     }
 
-    // Active-range simulation: the whole carpet is rendered, but only enemies
-    // within activeRange of the squad rotate to face it and can clash.
-    // Enemies are stationary (speed 0) and hold their ground.
-    for (const e of this.enemies) {
+    // Active-range simulation: only the Z-window rotates/clashes.
+    const [aLo, aHi] = this.getActiveEnemyRange(crowdCenter.z, cfg.activeRange, cfg.activeRange);
+    for (let ai = aLo; ai < aHi + this._debugElites.length; ai++) {
+      const e = ai < aHi ? this.enemies[ai] : this._debugElites[ai - aHi];
+      if (ai < aHi && e._debug) continue;
       if (!e.alive) continue;
       if (Math.abs(e.z - crowdCenter.z) >= cfg.activeRange) continue;
       const dx = crowdCenter.x - e.x;

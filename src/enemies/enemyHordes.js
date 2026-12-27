@@ -60,6 +60,7 @@ export class EnemyManager {
     this.alienEyeGlowInst = null; // v1.4.2: far-tier additive halo glow batch
     this._eyesNight = false; // v1.3.0: night-mode eye visibility (setNight)
     this.pool = []; // near-tier slots: { wrap, body, mixer, enemy }
+    this._elitePool = []; // v1.8.1: reusable 3x Super Soldier views (cap 6)
     this._assignBuf = []; // scratch list for near-tier assignment (no per-frame alloc)
     alienReady.then(() => {
       this._buildAlienPool();

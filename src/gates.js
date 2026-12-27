@@ -88,7 +88,13 @@ export class GateManager {
   }
 
   update(dt, crowd) {
+    const fogFar = SETTINGS.sky.fogFar;
     for (const gate of this.gates) {
+      // v1.8.1: hide gates beyond the fog (invisible anyway) to save draw calls.
+      if (gate.z < crowd.center.z - fogFar) {
+        for (const p of gate.panels) { p.mesh.visible = false; p.label.visible = false; }
+        continue;
+      }
       // Pass-through detection: squad center crossed the gate plane
       if (!gate.passed && crowd.center.z <= gate.z) {
         gate.passed = true;

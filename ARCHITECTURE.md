@@ -6,6 +6,11 @@
 
 Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run dev`
 
+> **v1.8.1:** `getActiveEnemyRange()` binary-searches the Z-sorted enemy array
+> (fog/active window only in combat, alien and elite sync); elite views pooled
+> (cap 6, nearest-first); gates/barrels fog-distance culled; alien near tier
+> `poolSize: 28`, `nearRange: 48`.
+>
 > **v1.8.0:** bridge deck and projectiles are single `InstancedMesh`es; rifle
 > static geometries are merged (one mesh per material, cached); only the main
 > soldier `SkinnedMesh` casts a shadow; far-tier eye/glow batches are written

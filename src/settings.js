@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.8.0';
+export const GAME_VERSION = '1.8.1';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -209,6 +209,7 @@ export const SETTINGS = {
     // Regular enemies within `clearanceRadius` (XZ) of an elite are dropped at
     // spawn so nothing clips into the 3x body + shield.
     elite: {
+      poolSize: 6, // v1.8.1: max concurrent pooled 3x Super Soldier views
       everyNWaves: 3, // deterministic cadence: one elite every Nth eligible wave
       firstEliteProgress: 0.25, // no elites before this fraction of the bridge length
       clearanceRadius: 2.0, // regular enemies this close (XZ) to an elite are removed
@@ -246,8 +247,8 @@ export const SETTINGS = {
     // fallback for load failures.
     model: {
       url: '/models/character-alien.glb',
-      nearRange: 60, // v1.5.1: trimmed from 125 — smaller animated near band
-      poolSize: 40, // v1.5.1: trimmed from 120 (SkinnedMesh draw-call budget)
+      nearRange: 48, // v1.8.1: tightened for mobile/low-core (seamless vs far tier)
+      poolSize: 28, // v1.8.1: tightened from 40 (SkinnedMesh draw-call budget)
       height: 1.35, // target world height (matches the primitive enemy soldiers)
       idleClip: 'idle',
       walkClip: 'walk',

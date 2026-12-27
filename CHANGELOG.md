@@ -3,6 +3,17 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.8.1]
+- **Perf:** Z-sorted active-window queries — `getActiveEnemyRange()` binary-searches
+  the non-increasing-Z enemy array so `enemyCombat.update()`/`hitTest()`,
+  `_syncAlienModels()` and `_syncEliteModels()` scan only the fog/active window
+  (~200–400 records) instead of ~15,000 × 4 per frame; elite 3x Super Soldier
+  views are a reusable pool of 6 (nearest-first, recycled hidden) instead of
+  clone-per-elite; gates and barrels/pickups are fog-distance culled
+  (`visible = false` beyond `SETTINGS.sky.fogFar`); alien near tier tightened
+  to `poolSize: 28` / `nearRange: 48`. SkinnedMesh soldiers/animations, rifles,
+  shields/swords, Boss, glowing red eyes and water shader preserved.
+
 ## [1.8.0]
 - **Perf:** bridge deck is one `InstancedMesh` (was ~106 meshes) and all 220
   projectiles are one `InstancedMesh` (inactive slots zero-scale); rifle
