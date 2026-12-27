@@ -3,6 +3,9 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.14]
+- **Alien eyes/glow back on the face:** near-tier eyes and halo are parented to the head bone with the bind-pose bone→headMesh relative matrix (v1.9.13 identity placement dropped the head-mesh offset, doubling Y onto the top of the head); glow is now a child of the eye mesh in head-mesh space. Eyes sit at eye level (root y≈0.72, z≈+0.26 forward), never on top of the head or bleeding through the back. Far-tier eye/glow batches keep their baked bind-pose frame sharing the enemy yaw.
+
 ## [1.9.13]
 - **Eye glow synced to head orientation:** near-tier red eyes and additive halo are now parented directly to the head bone (a child of a SkinnedMesh does not inherit skinning, which detached the halo), with `depthTest: true` and `FrontSide` materials so they never bleed through the head; far-tier `alienEyeInst`/`alienEyeGlowInst` share the exact `rotY` yaw local space of body/head.
 - **Stronger alien separation:** 3-iteration 2D separation (minDist 0.90, spatial hash rebuilt each pass) as the last movement step after all pursuit/charge movement, clamped inside rails and outside active dividers.

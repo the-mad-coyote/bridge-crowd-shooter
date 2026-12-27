@@ -184,15 +184,25 @@ export function attachAlienEyes(body, eyeGeo, eyeMat, visible = true) {
     headBone = headMesh.skeleton.bones.find((b) => b.name === 'head' || b.name === 'Head') || null;
   }
   if (headBone) {
+    // v1.9.14: eyeGeo/glow geometry is in head-MESH local space, not bone
+    // space — identity placement on the bone dropped the head-mesh→bone
+    // bind offset (doubling Y onto the top of the head). Apply the bind-pose
+    // bone→headMesh relative matrix so eyes sit at eye level (root y≈0.72,
+    // z≈+0.26 forward) and track head sway via the bone. Glow is a child of
+    // eyes (same head-mesh space), not of the bone.
+    body.updateMatrixWorld(true);
+    const rel = new THREE.Matrix4().copy(headBone.matrixWorld).invert().multiply(headMesh.matrixWorld);
     const eyes = new THREE.Mesh(eyeGeo, eyeMat);
     eyes.name = 'alien-eyes';
     eyes.visible = visible;
+    eyes.matrixAutoUpdate = false;
+    eyes.matrix.copy(rel);
     headBone.add(eyes);
     const glow = new THREE.Mesh(getGlowGeometry(eyeGeo), getEyeGlowMaterial());
     glow.name = 'alien-eyes-glow';
     glow.visible = visible;
     glow.frustumCulled = false;
-    headBone.add(glow);
+    eyes.add(glow);
     return eyes;
   }
   // Fallback (no head bone): previous root-parented skinned overlay.
