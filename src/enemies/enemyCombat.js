@@ -160,17 +160,16 @@ export const combatMethods = {
     return false;
   },
 
-  /** v1.9.0: true if any alive enemy is at/past the front line (squadZ - frontOffset). */
+  /** v1.9.11 Rule 2: squad halts (forwardSpeed = 0 via holdLine) only for
+   *  non-separated enemies at/past the line (z >= squadZ - 2.0). Separated
+   *  enemies (divider + opposite side of x = 0) never halt the squad. */
   hasFrontLineEnemy(squadZ, squadX = 0) {
-    const [lo, hi] = this.getActiveEnemyRange(squadZ, SETTINGS.enemies.holdTheLine.frontOffset, 25);
+    const [lo, hi] = this.getActiveEnemyRange(squadZ, 2.0, 25);
     for (let i = lo; i < hi; i++) {
       const e = this.enemies[i];
-      if (!e.alive || e.z < squadZ - SETTINGS.enemies.holdTheLine.frontOffset) continue;
-      // v1.9.8: ignore stragglers separated from the squad by a center divider
-      // wall — the squad keeps marching instead of stalling beside the wall.
-      // v1.9.10: any enemy still clamped against a divider on the opposite
-      // side of x = 0 is behind the wall — never freeze the squad for it.
-      if (squadX !== 0 && inDividerSection(e.z, 0.8) && Math.sign(e.x) !== Math.sign(squadX)) continue;
+      if (!e.alive || e.elite || e.z < squadZ - 2.0) continue;
+      const separated = inDividerSection(e.z) && Math.sign(e.x) !== Math.sign(squadX);
+      if (separated) continue;
       return true;
     }
     return false;
@@ -275,17 +274,16 @@ export const combatMethods = {
     }
   },
 
-  /** v1.9.10: 2D separation (minDist 0.78, 2 iterations) among ALL active
-   *  non-elite enemies in the near window (pursuing + charging + stationary
-   *  carpet, whose 0.85/1.05 spacing exceeds minDist so only overlaps push),
-   *  via a spatial hash; clamped inside rails / outside dividers. */
+  /** v1.9.11 Rule 3: 2-pass 2D separation (minDist 0.75) ONLY among enemies
+   *  moving under Rule 2 (z >= crowdCenter.z - 2.0), via a spatial hash;
+   *  clamped inside rails and outside active dividers (abs(x) >= 0.5). */
   _separateMovingEnemies(crowdCenter) {
-    const minDist = 0.78, cell = minDist;
-    const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 48, 25);
+    const minDist = 0.75, cell = minDist;
+    const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 2.0, 25);
     const grid = new Map(), movers = [];
     for (let i = lo; i < hi; i++) {
       const e = this.enemies[i];
-      if (!e.alive || e.elite) continue;
+      if (!e.alive || e.elite || e.z < crowdCenter.z - 2.0) continue;
       movers.push(e);
       const k = `${Math.floor(e.x / cell)},${Math.floor(e.z / cell)}`;
       if (!grid.has(k)) grid.set(k, []);
@@ -307,7 +305,7 @@ export const combatMethods = {
       if (!px && !pz) continue;
       e.x = Math.min(railX, Math.max(-railX, e.x + px));
       e.z += pz;
-      if (inDividerSection(e.z, 0.8)) e.x = e.x < 0 ? Math.min(e.x, -0.45) : Math.max(e.x, 0.45);
+      if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
       this._writeEnemyMatrix(e);
     }
   },
@@ -340,47 +338,35 @@ export const combatMethods = {
       if (ai < aHi && e._debug) continue;
       if (!e.alive) continue;
       if (Math.abs(e.z - crowdCenter.z) >= cfg.activeRange) continue;
-      // v1.9.8: divider-separated straggler — pursue forward (-Z) along its
-      // own lane, clamped away from x = 0, until the divider ends; then the
-      // normal charge below steers it laterally across the open bridge.
-      const prevX = e.x, prevZ = e.z; // v1.9.9: velocity for facing below
-      // v1.9.10: wall-slide — whenever crossing x = 0 toward the squad would
-      // be clamped (±0.45) while still in a divider section, advance forward
-      // (-Z) at full pursuit speed until inDividerSection(e.z, 0.8) is false
-      // (≥0.8 units past the tip), regardless of the squad's z.
-      const wantsCross = e.x !== 0 && Math.sign(crowdCenter.x - e.x) !== Math.sign(e.x);
-      const separated = !e.elite && inDividerSection(e.z, 0.8) && wantsCross;
-      if (separated) {
-        e._charging = true; // running animation (see enemyAliens._setAlienLocomotion)
-        e.z -= SETTINGS.enemies.holdTheLine.chargeSpeed * dt;
-        e.x = e.x < 0 ? Math.min(e.x, -0.45) : Math.max(e.x, 0.45);
-      } else {
-      // v1.9.0: within chargeRange behind the front line, charge the squad
-      // center (facing it); contact resolves via the clash below.
-      e._charging = !e.elite && e.z >= crowdCenter.z - SETTINGS.enemies.holdTheLine.chargeRange;
-      if (e._charging) {
-        const cdx = crowdCenter.x - e.x, cdz = crowdCenter.z - e.z;
-        const clen = Math.hypot(cdx, cdz) || 1;
-        const step = Math.min(clen, SETTINGS.enemies.holdTheLine.chargeSpeed * dt);
-        const prevX = e.x;
-        const nextX = e.x + (cdx / clen) * step;
-        const nextZ = e.z + (cdz / clen) * step;
-        // v1.9.5: never cross the center divider (x = 0) inside a divider
-        // Z-zone; keep the lane side the enemy started on.
-        if (inDividerSection(e.z, 0.9) || inDividerSection(nextZ, 0.9)) {
-          e.x = prevX < 0 ? Math.min(nextX, -0.45) : Math.max(nextX, 0.45);
-        } else {
-          e.x = nextX;
-        }
-        e.z = nextZ;
-      }
-      } // end v1.9.8 separated / normal-charge branch
+      // v1.9.11 strict 3-rule state machine (threshold: squad.center.z - 2.0).
       const dx = crowdCenter.x - e.x;
       const dz = crowdCenter.z - e.z;
       const d = Math.hypot(dx, dz) || 0.0001;
-      // v1.9.9: face direction of travel while moving; toward squad when stationary.
-      const vx = e.x - prevX, vz = e.z - prevZ;
-      e.rotY = (vx !== 0 || vz !== 0) ? Math.atan2(vx, vz) : Math.atan2(dx, dz);
+      if (e.elite || e.z < crowdCenter.z - 2.0) {
+        // Rule 1: ahead of the squad — stationary at spawn, facing +Z.
+        e._charging = false;
+        e.rotY = e.elite ? Math.atan2(dx, dz) : 0; // elite faces squad; others face +Z
+      } else {
+        // Rule 2: at/past the squad line.
+        const separated = inDividerSection(e.z) && Math.sign(e.x) !== Math.sign(crowdCenter.x);
+        e._charging = true;
+        if (separated) {
+          // Squad keeps marching (hasFrontLineEnemy ignores separated).
+          // Run forward -Z at chaseSpeed (chargeSpeed > squad speed) on own
+          // lane; next frame, once out of the divider, this becomes a charge.
+          const chaseSpeed = SETTINGS.enemies.holdTheLine.chargeSpeed;
+          e.z -= chaseSpeed * dt;
+          e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
+          e.rotY = Math.PI; // facing forward along -Z velocity
+        } else {
+          // Squad halts (holdLine) until eliminated. Charge the squad center.
+          const clen = d;
+          const step = Math.min(clen, SETTINGS.enemies.holdTheLine.chargeSpeed * dt);
+          e.x += (dx / clen) * step;
+          e.z += (dz / clen) * step;
+          e.rotY = Math.atan2(dx, dz);
+        }
+      }
       this._writeEnemyMatrix(e);
 
       if (e.elite) {

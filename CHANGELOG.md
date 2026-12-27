@@ -3,6 +3,9 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.11]
+- **Strict 3-rule enemy hold/pursuit state machine:** enemies ahead of the squad (`z < squad.center.z - 2.0`) now stand still at spawn facing +Z and never flee; at/past the line, divider-separated enemies (`inDividerSection(z)` + opposite sign of x) run forward (-Z at chaseSpeed, `abs(x) >= 0.5`, yaw = π) without halting the squad until they exit the divider, then charge the squad center (`atan2(dx, dz)`) which halts the squad; 2-pass separation (minDist 0.75) runs only among Rule-2 moving enemies, clamped inside rails and outside active dividers.
+
 ## [1.9.10]
 - **Wall-slide past divider ends & separate all pursuing aliens:** whenever an enemy would cross x = 0 while `inDividerSection(enemy.z, 0.8)` is still true, it now wall-slides forward (-Z) at full pursuit speed until ≥0.8 units past the divider tip instead of getting stuck clamped at ±0.45; the hold-the-line check likewise ignores any enemy still clamped on the opposite side of a divider. The 2D separation pass now runs after all movement for every active non-elite enemy (minDist 0.78, 2 iterations) so pursuing aliens spread along X/Z instead of overlapping.
 
