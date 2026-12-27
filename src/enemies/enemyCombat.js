@@ -168,7 +168,9 @@ export const combatMethods = {
       if (!e.alive || e.z < squadZ - SETTINGS.enemies.holdTheLine.frontOffset) continue;
       // v1.9.8: ignore stragglers separated from the squad by a center divider
       // wall — the squad keeps marching instead of stalling beside the wall.
-      if (inDividerSection(e.z, 0.9) && inDividerSection(squadZ, 0.9) && Math.sign(e.x) !== Math.sign(squadX)) continue;
+      // v1.9.10: any enemy still clamped against a divider on the opposite
+      // side of x = 0 is behind the wall — never freeze the squad for it.
+      if (squadX !== 0 && inDividerSection(e.z, 0.8) && Math.sign(e.x) !== Math.sign(squadX)) continue;
       return true;
     }
     return false;
@@ -273,22 +275,24 @@ export const combatMethods = {
     }
   },
 
-  /** v1.9.9: 2D separation (minDist 0.72) among moving/pursuing enemies in the
-   *  near window, via a spatial hash; clamped inside rails / outside dividers. */
+  /** v1.9.10: 2D separation (minDist 0.78, 2 iterations) among ALL active
+   *  non-elite enemies in the near window (pursuing + charging + stationary
+   *  carpet, whose 0.85/1.05 spacing exceeds minDist so only overlaps push),
+   *  via a spatial hash; clamped inside rails / outside dividers. */
   _separateMovingEnemies(crowdCenter) {
-    const minDist = 0.72, cell = minDist;
+    const minDist = 0.78, cell = minDist;
     const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 48, 25);
     const grid = new Map(), movers = [];
     for (let i = lo; i < hi; i++) {
       const e = this.enemies[i];
-      if (!e.alive || e.elite || !e._charging) continue;
+      if (!e.alive || e.elite) continue;
       movers.push(e);
       const k = `${Math.floor(e.x / cell)},${Math.floor(e.z / cell)}`;
       if (!grid.has(k)) grid.set(k, []);
       grid.get(k).push(e);
     }
     const railX = SETTINGS.bridge.width / 2 - 0.5;
-    for (const e of movers) {
+    for (let iter = 0; iter < 2; iter++) for (const e of movers) {
       let px = 0, pz = 0;
       const cx = Math.floor(e.x / cell), cz = Math.floor(e.z / cell);
       for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
@@ -303,7 +307,7 @@ export const combatMethods = {
       if (!px && !pz) continue;
       e.x = Math.min(railX, Math.max(-railX, e.x + px));
       e.z += pz;
-      if (inDividerSection(e.z, 0.9)) e.x = e.x < 0 ? Math.min(e.x, -0.45) : Math.max(e.x, 0.45);
+      if (inDividerSection(e.z, 0.8)) e.x = e.x < 0 ? Math.min(e.x, -0.45) : Math.max(e.x, 0.45);
       this._writeEnemyMatrix(e);
     }
   },
@@ -340,11 +344,15 @@ export const combatMethods = {
       // own lane, clamped away from x = 0, until the divider ends; then the
       // normal charge below steers it laterally across the open bridge.
       const prevX = e.x, prevZ = e.z; // v1.9.9: velocity for facing below
-      const separated = !e.elite && inDividerSection(e.z, 0.9) && inDividerSection(crowdCenter.z, 0.9)
-        && Math.sign(e.x) !== Math.sign(crowdCenter.x);
+      // v1.9.10: wall-slide — whenever crossing x = 0 toward the squad would
+      // be clamped (±0.45) while still in a divider section, advance forward
+      // (-Z) at full pursuit speed until inDividerSection(e.z, 0.8) is false
+      // (≥0.8 units past the tip), regardless of the squad's z.
+      const wantsCross = e.x !== 0 && Math.sign(crowdCenter.x - e.x) !== Math.sign(e.x);
+      const separated = !e.elite && inDividerSection(e.z, 0.8) && wantsCross;
       if (separated) {
         e._charging = true; // running animation (see enemyAliens._setAlienLocomotion)
-        e.z -= SETTINGS.enemies.holdTheLine.chargeSpeed * dt; // forward -Z until 0.9 clear of tip
+        e.z -= SETTINGS.enemies.holdTheLine.chargeSpeed * dt;
         e.x = e.x < 0 ? Math.min(e.x, -0.45) : Math.max(e.x, 0.45);
       } else {
       // v1.9.0: within chargeRange behind the front line, charge the squad
