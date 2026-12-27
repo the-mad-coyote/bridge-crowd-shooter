@@ -3,6 +3,9 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.12]
+- **Proactive head-on charge & divider-corner clearance:** alive enemies within 28 units ahead (`squad.center.z - 28 <= enemy.z < squad.center.z - 2.0`) on open bridge (no divider at enemy or squad) now steer laterally toward `squad.center.x` and charge forward (+Z, facing `atan2(dx, dz)`) head-on; enemies beyond 28 remain stationary at spawn. Opposite-lane enemies are treated as separated whenever `inDividerSection(enemy.z, 1.0)` or `inDividerSection(squad.center.z, 0.5)`, so they run cleanly past the divider corner before cutting across and the squad never stalls at the divider tip. 2-pass 2D separation (minDist 0.75) now covers all moving enemies.
+
 ## [1.9.11]
 - **Strict 3-rule enemy hold/pursuit state machine:** enemies ahead of the squad (`z < squad.center.z - 2.0`) now stand still at spawn facing +Z and never flee; at/past the line, divider-separated enemies (`inDividerSection(z)` + opposite sign of x) run forward (-Z at chaseSpeed, `abs(x) >= 0.5`, yaw = π) without halting the squad until they exit the divider, then charge the squad center (`atan2(dx, dz)`) which halts the squad; 2-pass separation (minDist 0.75) runs only among Rule-2 moving enemies, clamped inside rails and outside active dividers.
 

@@ -1,12 +1,15 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.11 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.12 · Vite + vanilla ES modules + three.js
 
-Strict 3-rule enemy state machine: enemies ahead of the squad
-(z < squad.center.z - 2.0) stand still facing +Z; at/past the line,
-divider-separated enemies run forward (-Z, abs(x) ≥ 0.5, yaw = π) without
-halting the squad until they exit the divider, then charge the squad center
-(halting it); 2-pass separation (≥0.75 units) applies only to moving enemies.
+Enemy state machine: enemies beyond 28 units ahead stand still facing +Z;
+within 28 units ahead on open bridge (no divider) they proactively converge
+laterally and charge head-on (+Z, facing velocity) into the squad; at/past
+the line, divider-separated enemies (opposite lane and either
+inDividerSection(enemy.z, 1.0) or inDividerSection(squad.center.z, 0.5))
+run forward (-Z, abs(x) ≥ 0.5, yaw = π) past the divider corner without
+halting the squad, then charge the squad center (halting it); 2-pass
+separation (≥0.75 units) applies across all moving enemies.
 
 Enemies separated from the squad by a center divider wall no longer stall
 the squad: they pursue forward along their own lane (clamped from x = 0)

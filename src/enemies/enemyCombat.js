@@ -168,7 +168,7 @@ export const combatMethods = {
     for (let i = lo; i < hi; i++) {
       const e = this.enemies[i];
       if (!e.alive || e.elite || e.z < squadZ - 2.0) continue;
-      const separated = inDividerSection(e.z) && Math.sign(e.x) !== Math.sign(squadX);
+      const separated = Math.sign(e.x) !== Math.sign(squadX) && (inDividerSection(e.z, 1.0) || inDividerSection(squadZ, 0.5));
       if (separated) continue;
       return true;
     }
@@ -274,16 +274,16 @@ export const combatMethods = {
     }
   },
 
-  /** v1.9.11 Rule 3: 2-pass 2D separation (minDist 0.75) ONLY among enemies
-   *  moving under Rule 2 (z >= crowdCenter.z - 2.0), via a spatial hash;
+  /** v1.9.12: 2-pass 2D separation (minDist 0.75) across ALL moving enemies
+   *  (Rule 2 + proactive head-on chargers within 28 ahead), via a spatial hash;
    *  clamped inside rails and outside active dividers (abs(x) >= 0.5). */
   _separateMovingEnemies(crowdCenter) {
     const minDist = 0.75, cell = minDist;
-    const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 2.0, 25);
+    const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 28, 25);
     const grid = new Map(), movers = [];
     for (let i = lo; i < hi; i++) {
       const e = this.enemies[i];
-      if (!e.alive || e.elite || e.z < crowdCenter.z - 2.0) continue;
+      if (!e.alive || e.elite || !e._charging) continue;
       movers.push(e);
       const k = `${Math.floor(e.x / cell)},${Math.floor(e.z / cell)}`;
       if (!grid.has(k)) grid.set(k, []);
@@ -342,13 +342,24 @@ export const combatMethods = {
       const dx = crowdCenter.x - e.x;
       const dz = crowdCenter.z - e.z;
       const d = Math.hypot(dx, dz) || 0.0001;
-      if (e.elite || e.z < crowdCenter.z - 2.0) {
-        // Rule 1: ahead of the squad — stationary at spawn, facing +Z.
+      if (e.elite) {
         e._charging = false;
-        e.rotY = e.elite ? Math.atan2(dx, dz) : 0; // elite faces squad; others face +Z
+        e.rotY = Math.atan2(dx, dz); // elite faces squad
+      } else if (e.z >= crowdCenter.z - 28 && e.z < crowdCenter.z - 2.0 && !inDividerSection(e.z) && !inDividerSection(crowdCenter.z)) {
+        // v1.9.12: proactive head-on charge on open bridge — converge laterally
+        // toward squad.center.x and charge forward (+Z) head-on.
+        e._charging = true;
+        const step = Math.min(d, SETTINGS.enemies.holdTheLine.chargeSpeed * dt);
+        e.x += (dx / d) * step;
+        e.z += (dz / d) * step;
+        e.rotY = Math.atan2(dx, dz);
+      } else if (e.z < crowdCenter.z - 2.0) {
+        // Rule 1: ahead of the squad (beyond 28 or divider-separated) — stationary at spawn, facing +Z.
+        e._charging = false;
+        e.rotY = 0;
       } else {
         // Rule 2: at/past the squad line.
-        const separated = inDividerSection(e.z) && Math.sign(e.x) !== Math.sign(crowdCenter.x);
+        const separated = Math.sign(e.x) !== Math.sign(crowdCenter.x) && (inDividerSection(e.z, 1.0) || inDividerSection(crowdCenter.z, 0.5));
         e._charging = true;
         if (separated) {
           // Squad keeps marching (hasFrontLineEnemy ignores separated).
