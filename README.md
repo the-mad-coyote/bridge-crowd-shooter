@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.14 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.15 · Vite + vanilla ES modules + three.js
 
 Enemy state machine: enemies beyond 28 units ahead stand still facing +Z;
 within 28 units ahead on open bridge (no divider) they proactively converge
@@ -9,7 +9,11 @@ the line, divider-separated enemies (opposite lane and either
 inDividerSection(enemy.z, 1.0) or inDividerSection(squad.center.z, 0.5))
 run forward (-Z, abs(x) ≥ 0.5, yaw = π) past the divider corner without
 halting the squad, then charge the squad center (halting it); 2-pass
-separation (≥0.75 units) applies across all moving enemies.
+separation (≥0.85 units, 3 iterations) applies to every moving enemy
+against all nearby alive enemies — charging rear-row aliens are pushed
+outward/back around stationary front-row aliens (full push vs stationary,
+50/50 split vs moving), clamped inside bridge rails and outside active
+dividers.
 
 Enemies separated from the squad by a center divider wall no longer stall
 the squad: they pursue forward along their own lane (clamped from x = 0)

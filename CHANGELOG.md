@@ -3,6 +3,9 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.15]
+- **No clipping into stationary front rows:** post-movement 2D separation (3 iterations, minDist 0.85) now tests every moving enemy against all nearby alive enemies in the active window (moving + stationary) instead of only mover-vs-mover pairs. Movers overlapping a stationary enemy take the full push outward/back so they flow around the flanks; mover-vs-mover overlaps split 50/50. Results are clamped inside bridge rails and outside active dividers (abs(x) ≥ 0.5).
+
 ## [1.9.14]
 - **Alien eyes/glow back on the face:** near-tier eyes and halo are parented to the head bone with the bind-pose bone→headMesh relative matrix (v1.9.13 identity placement dropped the head-mesh offset, doubling Y onto the top of the head); glow is now a child of the eye mesh in head-mesh space. Eyes sit at eye level (root y≈0.72, z≈+0.26 forward), never on top of the head or bleeding through the back. Far-tier eye/glow batches keep their baked bind-pose frame sharing the enemy yaw.
 

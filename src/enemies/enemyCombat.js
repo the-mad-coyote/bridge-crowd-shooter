@@ -274,44 +274,50 @@ export const combatMethods = {
     }
   },
 
-  /** v1.9.13: 3-iteration 2D separation (minDist 0.90) across ALL moving
-   *  enemies (Rule 2 + proactive head-on chargers within 28 ahead), via a
-   *  spatial hash rebuilt each iteration; clamped inside rails and outside
-   *  active dividers (abs(x) >= 0.5). Last movement step in update(). */
+  /** v1.9.15: 3-iteration 2D separation (minDist 0.85) — every moving enemy
+   *  is tested against ALL nearby alive enemies (moving + stationary) via a
+   *  spatial hash rebuilt each iteration, so charging rear-row aliens flow
+   *  around stationary front rows instead of clipping through them. Push is
+   *  full on the mover vs a stationary enemy, split 50/50 when both move
+   *  (each mover takes its half when processed). Clamped inside rails and
+   *  outside active dividers (abs(x) >= 0.5). Last movement step in update(). */
   _separateMovingEnemies(crowdCenter) {
-    const minDist = 0.90, cell = minDist;
+    const minDist = 0.85, cell = minDist;
     const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 28, 25);
-    const movers = [];
+    const movers = [], all = [];
     for (let i = lo; i < hi; i++) {
       const e = this.enemies[i];
-      if (!e.alive || e.elite || !e._charging) continue;
-      movers.push(e);
+      if (!e.alive) continue;
+      all.push(e);
+      if (!e.elite && e._charging) movers.push(e);
     }
     const railX = SETTINGS.bridge.width / 2 - 0.5;
     for (let iter = 0; iter < 3; iter++) {
       const grid = new Map();
-      for (const e of movers) {
+      for (const e of all) {
         const k = `${Math.floor(e.x / cell)},${Math.floor(e.z / cell)}`;
         if (!grid.has(k)) grid.set(k, []);
         grid.get(k).push(e);
       }
       for (const e of movers) {
-      let px = 0, pz = 0;
-      const cx = Math.floor(e.x / cell), cz = Math.floor(e.z / cell);
-      for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
-        for (const o of grid.get(`${gx},${gz}`) ?? []) {
-          if (o === e) continue;
-          const dx = e.x - o.x, dz = e.z - o.z, d2 = dx * dx + dz * dz;
-          if (d2 >= minDist * minDist || d2 === 0) continue;
-          const d = Math.sqrt(d2), push = (minDist - d) / 2;
-          px += (dx / d) * push; pz += (dz / d) * push;
+        let px = 0, pz = 0;
+        const cx = Math.floor(e.x / cell), cz = Math.floor(e.z / cell);
+        for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+          for (const o of grid.get(`${gx},${gz}`) ?? []) {
+            if (o === e) continue;
+            let dx = e.x - o.x, dz = e.z - o.z, d2 = dx * dx + dz * dz;
+            if (d2 >= minDist * minDist) continue;
+            if (d2 === 0) { px += minDist * (o._charging ? 0.5 : 1); continue; }
+            const d = Math.sqrt(d2);
+            const push = (minDist - d) * (o._charging ? 0.5 : 1);
+            px += (dx / d) * push; pz += (dz / d) * push;
+          }
         }
-      }
-      if (!px && !pz) continue;
-      e.x = Math.min(railX, Math.max(-railX, e.x + px));
-      e.z += pz;
-      if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
-      this._writeEnemyMatrix(e);
+        if (!px && !pz) continue;
+        e.x = Math.min(railX, Math.max(-railX, e.x + px));
+        e.z += pz;
+        if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
+        this._writeEnemyMatrix(e);
       }
     }
   },
