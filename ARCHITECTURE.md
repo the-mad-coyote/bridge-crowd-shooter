@@ -6,6 +6,11 @@
 
 Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run dev`
 
+> **v1.9.3:** Moon y 18 / Sun y 26 (lowered 16, clear of top edge); soldier
+> death fall (`Crowd._spawnDeath`/`updateDying`, die/fall clip if present,
+> else `rotation.x` → -π/2 over 0.55s); `dying` state pauses 1.4s before
+> Game Over (movement/shooting halted, camera steady).
+>
 > **v1.9.1:** Moon/Sun camera-anchored (X+Z, frustumCulled=false); DaySky sun disc + water sun reflection path; barrel contact detonation (-2, shake, playExplosion(0)).
 >
 > **v1.9.0:** Hold-the-Line — squad halts on front-line enemies

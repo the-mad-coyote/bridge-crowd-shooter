@@ -381,6 +381,7 @@ window.addEventListener('resize', () => {
 // --- Main loop ------------------------------------------------------------------------
 const clock = new THREE.Clock();
 let elapsed = 0;
+let dyingTimer = 0; // v1.9.3: 1.4s wipeout pause before the Game Over overlay
 
 // FPS counter state (F toggles visibility): exponential smoothing over the
 // raw frame delta, with the text refreshed ~4x per second to stay readable.
@@ -425,12 +426,13 @@ function frame() {
     barrels.update(dt, crowd.center);
     enemies.update(dt, crowd.center);
 
-    // Squad wiped out (clashes or a -N gate) -> game over
+    // Squad wiped out (clashes or a -N gate) -> v1.9.3 dramatic pause:
+    // halt movement/shooting, let final soldiers collapse, then Game Over.
     if (state === 'playing' && crowd.soldiers.length === 0) {
-      state = 'gameover';
+      state = 'dying';
+      dyingTimer = 1.4;
       playGameOver(); // v1.6.0: slow descending fall
       bossHpEl.classList.add('hidden');
-      showOverlay('GAME OVER', 'Your squad was wiped out.', 'Play Again');
     }
 
     // Boss HP bar appears as the squad nears the end of the bridge
@@ -454,6 +456,18 @@ function frame() {
       cameraShake = Math.max(0, cameraShake - dt * 1.2);
     }
     camera.lookAt(crowd.center.x, 1.2, crowd.center.z - cam.lookAhead);
+  }
+
+  // v1.9.3: dying pause — camera holds steady (no follow block above),
+  // only the collapse animation + effects advance until the overlay shows.
+  if (state === 'dying' && !paused) {
+    dyingTimer -= dt;
+    crowd.updateDying(dt);
+    effects.update(dt);
+    if (dyingTimer <= 0) {
+      state = 'gameover';
+      showOverlay('GAME OVER', 'Your squad was wiped out.', 'Play Again');
+    }
   }
 
   // v1.9.2: after camera smoothing — Moon/Sun re-anchor to settled camera

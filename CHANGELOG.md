@@ -3,6 +3,11 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.3]
+- **Lower sky discs:** Moon y 34→18, Sun y 42→26 (initial + per-frame anchor) so both sit fully above the horizon without top-edge clipping.
+- **Dramatic soldier fall:** deaths keep the mesh in-scene, play a die/fall clip if present, otherwise collapse `rotation.x` to `-Math.PI/2` over ~0.55s (rifle tilts with the root) before hiding.
+- **Wipeout pause:** squad reaching 0 enters a 1.4s `dying` state — movement/shooting halted, camera steady, `playGameOver()` at entry — then the Game Over overlay shows.
+
 ## [1.9.2]
 - **Moon/Sun far clipping:** discs anchored at `camera.position.z - 210` (inside `camera.far` = 320, `frustumCulled = false`, `fog: false`) and re-anchored to the camera after smoothing each frame, so lateral steering/yaw no longer pushes them past the far plane; starfield radius reduced to 200.
 

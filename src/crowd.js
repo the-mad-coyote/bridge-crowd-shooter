@@ -192,6 +192,15 @@ function buildModelSoldier() {
       shoot.clampWhenFinished = false;
       g.userData.shootAction = shoot;
     }
+    // v1.9.3: optional die/fall clip (case-insensitive); fallback is the
+    // procedural collapse in _spawnDeath / updateDying.
+    const dieClip = soldierState.clips.find((c) => /^(die|fall|death)/i.test(c.name));
+    if (dieClip) {
+      const die = mixer.clipAction(dieClip);
+      die.loop = THREE.LoopOnce;
+      die.clampWhenFinished = true;
+      g.userData.dieAction = die;
+    }
     g.userData.mixer = mixer;
   }
 
@@ -248,6 +257,7 @@ export class Crowd {
     this.laneSide = 0; // locked lane inside divider sections: -1 left, 0 free, +1 right
 
     this.soldiers = [];
+    this.dying = []; // v1.9.3: collapsing meshes, kept in scene until fall ends
     this.slots = [];
     this.fireTimer = 0;
     this.fireCursor = 0;
@@ -274,8 +284,7 @@ export class Crowd {
       this.soldiers.push(s);
     }
     while (this.soldiers.length > n) {
-      const s = this.soldiers.pop();
-      this.group.remove(s);
+      this._spawnDeath(this.soldiers.pop());
     }
     this.slots = computeSlots(this.soldiers.length, c.soldierSpacing);
     // Place every soldier on its formation slot immediately. Newly added
@@ -320,8 +329,7 @@ export class Crowd {
     for (let i = 0; i < this.soldiers.length && removed < n; i++) {
       const s = this.soldiers[i];
       if ((s.position.x < 0) !== isLeft) continue;
-      this.effects.burst(s.position, SETTINGS.colors.soldierBody, 4, 0.5);
-      this.group.remove(s);
+      this._spawnDeath(s);
       this.soldiers.splice(i, 1);
       i--; // the array shifted left after the splice
       removed++;
@@ -336,14 +344,38 @@ export class Crowd {
     if (this.soldiers.length === 0) return;
     const i = Math.floor(Math.random() * this.soldiers.length);
     const s = this.soldiers[i];
-    this.effects.burst(s.position, SETTINGS.colors.soldierBody, 4, 0.5);
-    this.group.remove(s);
+    this._spawnDeath(s);
     this.soldiers.splice(i, 1);
     this.slots = computeSlots(this.soldiers.length, SETTINGS.crowd.soldierSpacing);
   }
 
+  /** v1.9.3: keep a dying mesh in the scene and collapse it over ~0.55s. */
+  _spawnDeath(s) {
+    if (!s) return;
+    this.effects.burst(s.position, SETTINGS.colors.soldierBody, 4, 0.5);
+    if (s.userData.dieAction) s.userData.dieAction.reset().play();
+    this.dying.push({ mesh: s, t: 0, dir: Math.random() < 0.5 ? -1 : 1 });
+  }
+
+  /** v1.9.3: advance collapsing soldiers (rotation.x -> -PI/2, rifle tilts
+   *  with the root group); hide each once the fall completes. */
+  updateDying(dt) {
+    for (let i = this.dying.length - 1; i >= 0; i--) {
+      const d = this.dying[i];
+      d.t = Math.min(1, d.t + dt / 0.55);
+      const e = 1 - (1 - d.t) * (1 - d.t); // ease-out
+      d.mesh.rotation.x = -Math.PI / 2 * e;
+      d.mesh.rotation.z = 0.35 * d.dir * e;
+      d.mesh.position.y = -0.15 * e;
+      if (d.mesh.userData.mixer) d.mesh.userData.mixer.update(dt);
+      if (d.t >= 1) { this.group.remove(d.mesh); this.dying.splice(i, 1); }
+    }
+  }
+
   /** Reset the squad to its initial state for a fresh run. */
   reset() {
+    for (const d of this.dying) this.group.remove(d.mesh);
+    this.dying = [];
     this.holdLine = false;
     this.center.set(0, 0, SETTINGS.crowd.startZ);
     this.targetX = 0;
@@ -490,6 +522,7 @@ export class Crowd {
     }
 
     this._updateFiring(dt);
+    this.updateDying(dt); // v1.9.3: falls continue while squad still marches
   }
 
   /**

@@ -38,7 +38,7 @@ export class NightSky {
     this.moon = new THREE.Sprite(moonMat);
     this.moon.frustumCulled = false; // v1.9.1: camera-anchored sky object
     this.moon.scale.setScalar(26);
-    this.moon.position.set(-120, 34, -210); // v1.9.2: inside camera.far=320
+    this.moon.position.set(-120, 18, -210); // v1.9.3: lowered 16 so disc clears top edge; v1.9.2: inside camera.far=320
     this.group.add(this.moon);
 
     const haloMat = new THREE.SpriteMaterial({
@@ -98,7 +98,7 @@ export class NightSky {
     this.stars.position.set(camera.position.x, 0, camera.position.z);
     // v1.9.2: anchor (x, y, z) to the camera every frame (210 ahead, inside
     // camera.far=320) so lateral steering/yaw never pushes the Moon past far.
-    this.moon.position.set(camera.position.x - 120, 34, camera.position.z - 210);
+    this.moon.position.set(camera.position.x - 120, 18, camera.position.z - 210); // v1.9.3: lowered 16
     this.halo.position.copy(this.moon.position);
     this.halo.material.opacity = 0.42 + 0.1 * Math.sin(elapsed * 1.3);
   }

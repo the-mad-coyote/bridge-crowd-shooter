@@ -14,7 +14,7 @@ export class DaySky {
     }));
     this.sun.frustumCulled = false;
     this.sun.scale.setScalar(34);
-    this.sun.position.set(-80, 42, -210); // v1.9.2: inside camera.far=320
+    this.sun.position.set(-80, 26, -210); // v1.9.3: lowered 16 so disc clears top edge; v1.9.2: inside camera.far=320
     this.group.add(this.sun);
     this.halo = new THREE.Sprite(new THREE.SpriteMaterial({
       map: glowTex, color: 0xffc85c, transparent: true, opacity: 0.5,
@@ -29,7 +29,7 @@ export class DaySky {
   update(elapsed, camera) {
     if (!this.group.visible) return;
     // v1.9.2: anchor (x, y, z) to the camera every frame (210 ahead, inside camera.far=320).
-    this.sun.position.set(camera.position.x - 80, 42, camera.position.z - 210);
+    this.sun.position.set(camera.position.x - 80, 26, camera.position.z - 210); // v1.9.3: lowered 16
     this.halo.position.copy(this.sun.position);
     this.halo.material.opacity = 0.42 + 0.08 * Math.sin(elapsed * 1.1);
   }
