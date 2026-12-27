@@ -304,7 +304,17 @@ export const combatMethods = {
         const cdx = crowdCenter.x - e.x, cdz = crowdCenter.z - e.z;
         const clen = Math.hypot(cdx, cdz) || 1;
         const step = Math.min(clen, SETTINGS.enemies.holdTheLine.chargeSpeed * dt);
-        e.x += (cdx / clen) * step; e.z += (cdz / clen) * step;
+        const prevX = e.x;
+        const nextX = e.x + (cdx / clen) * step;
+        const nextZ = e.z + (cdz / clen) * step;
+        // v1.9.5: never cross the center divider (x = 0) inside a divider
+        // Z-zone; keep the lane side the enemy started on.
+        if (inDividerSection(e.z) || inDividerSection(nextZ)) {
+          e.x = prevX < 0 ? Math.min(nextX, -0.45) : Math.max(nextX, 0.45);
+        } else {
+          e.x = nextX;
+        }
+        e.z = nextZ;
       }
       const dx = crowdCenter.x - e.x;
       const dz = crowdCenter.z - e.z;

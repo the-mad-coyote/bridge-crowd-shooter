@@ -353,7 +353,11 @@ export class Crowd {
   _spawnDeath(s) {
     if (!s) return;
     this.effects.burst(s.position, SETTINGS.colors.soldierBody, 4, 0.5);
-    if (s.userData.dieAction) s.userData.dieAction.reset().play();
+    // v1.9.5: freeze animation on death-fall — stop all walk/hold/recoil
+    // actions so the fallen soldier lies completely still (procedural
+    // collapse in updateDying is the only motion).
+    if (s.userData.mixer) { s.userData.mixer.stopAllAction(); s.userData.mixer.timeScale = 0; }
+    s.userData.frozen = true;
     this.dying.push({ mesh: s, t: 0, dir: Math.random() < 0.5 ? -1 : 1 });
   }
 
@@ -367,7 +371,7 @@ export class Crowd {
       d.mesh.rotation.x = -Math.PI / 2 * e;
       d.mesh.rotation.z = 0.35 * d.dir * e;
       d.mesh.position.y = 0.30 * e; // v1.9.4: rest on deck top, not sunk into planks
-      if (d.mesh.userData.mixer) d.mesh.userData.mixer.update(dt);
+      // v1.9.5: mixer frozen in _spawnDeath — no walk/recoil updates while fallen.
       // v1.9.4: keep settled fallen soldiers visible through Game Over pause until reset()
     }
   }

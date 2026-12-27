@@ -3,6 +3,10 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.5]
+- **Freeze fallen soldiers:** `_spawnDeath` calls `mixer.stopAllAction()` and sets `timeScale = 0`; `updateDying` no longer updates the mixer, so collapsed soldiers lie completely still (procedural collapse only).
+- **Divider barrier for enemies:** charging enemies inside a divider Z-zone (`inDividerSection(e.z)` or `nextZ`) are clamped to their starting lane (`x <= -0.45` left, `x >= 0.45` right) and cannot cross x = 0.
+
 ## [1.9.4]
 - **Unclip Moon/Sun halo:** Moon y 18→23, Sun y 26→31 (initial + per-frame anchor); halo `depthWrite: false` (already) plus `renderOrder` 1/2 so disc/halo draw in front of the far water plane.
 - **Fallen soldiers rest on deck:** `updateDying` lifts `position.y` 0→0.30 during the collapse and keeps settled bodies visible through the Game Over pause until `reset()`.

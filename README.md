@@ -1,11 +1,11 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.4 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.5 · Vite + vanilla ES modules + three.js
 
-Moon (y 18) and Sun (y 26) lowered so both discs stay fully visible above
-the horizon without top-edge clipping. On wipeout, soldiers collapse
-dramatically (die/fall clip or `rotation.x` → -π/2 over ~0.55s) during a
-1.4s pause before the Game Over overlay appears.
+Fallen soldiers now freeze completely on death-fall (`mixer.stopAllAction()`
++ `timeScale = 0`, no walk/recoil updates), and counter-marching enemies
+can no longer cross the center divider (x = 0) inside divider sections —
+they stay clamped to their starting lane (±0.45) until past the divider end.
 
 Moon and Sun discs anchored 210 units ahead of the camera (inside
 `camera.far` = 320) and re-anchored after camera smoothing each frame, so
