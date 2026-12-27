@@ -1,6 +1,11 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.8 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.9 · Vite + vanilla ES modules + three.js
+
+Pursuing enemies now run 0.9 units clear past divider tips before steering
+across x = 0 (the squad keeps marching until they clear), face their
+direction of travel instead of running backwards, and are separated by
+≥0.72 units so charging aliens run side-by-side without clipping.
 
 Enemies separated from the squad by a center divider wall no longer stall
 the squad: they pursue forward along their own lane (clamped from x = 0)

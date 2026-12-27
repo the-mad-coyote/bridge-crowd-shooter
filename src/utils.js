@@ -155,10 +155,12 @@ export function makeBarrelTexture() {
   return tex;
 }
 
-/** True when z falls inside one of the bridge divider sections (v1.8.0 dedup). */
-export function inDividerSection(z) {
+/** True when z falls inside one of the bridge divider sections (v1.8.0 dedup).
+ *  v1.9.9: `margin` pads both ends (±0.9 by default) so enemies/squad treat
+ *  the -Z tip as blocked until 0.9 units clear past it. */
+export function inDividerSection(z, margin = 0.9) {
   for (const sec of SETTINGS.bridge.dividerSections) {
-    if (z <= sec.zStart && z >= sec.zEnd) return true;
+    if (z <= sec.zStart + margin && z >= sec.zEnd - margin) return true;
   }
   return false;
 }

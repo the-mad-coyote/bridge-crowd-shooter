@@ -3,6 +3,9 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.9]
+- **Divider-tip clearance, forward facing & separation:** `inDividerSection(z, margin = 0.9)` pads divider ends by 0.9 units, so pursuing enemies keep running forward (-Z) until 0.9 units clear of the divider tip before steering across x = 0, and the squad keeps marching until they clear. Moving enemies face their velocity (`atan2(vx, vz)`, toward the squad when stationary), and moving/pursuing enemies get 2D separation (minDist 0.72, clamped inside rails and outside dividers) so they run side-by-side instead of clipping.
+
 ## [1.9.8]
 - **Divider-separated pursuit & post-divider ambush:** hold-the-line ignores enemies separated from the squad by a center divider wall (both in a divider section, opposite sides of x = 0), so the squad no longer stalls beside a wall. A separated straggler instead runs forward (-Z) along its own lane, clamped away from x = 0, playing its running animation; once it clears the divider end it steers laterally across the open bridge toward the squad center to attack.
 

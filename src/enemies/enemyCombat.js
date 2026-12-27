@@ -168,7 +168,7 @@ export const combatMethods = {
       if (!e.alive || e.z < squadZ - SETTINGS.enemies.holdTheLine.frontOffset) continue;
       // v1.9.8: ignore stragglers separated from the squad by a center divider
       // wall — the squad keeps marching instead of stalling beside the wall.
-      if (inDividerSection(e.z) && inDividerSection(squadZ) && Math.sign(e.x) !== Math.sign(squadX)) continue;
+      if (inDividerSection(e.z, 0.9) && inDividerSection(squadZ, 0.9) && Math.sign(e.x) !== Math.sign(squadX)) continue;
       return true;
     }
     return false;
@@ -273,6 +273,41 @@ export const combatMethods = {
     }
   },
 
+  /** v1.9.9: 2D separation (minDist 0.72) among moving/pursuing enemies in the
+   *  near window, via a spatial hash; clamped inside rails / outside dividers. */
+  _separateMovingEnemies(crowdCenter) {
+    const minDist = 0.72, cell = minDist;
+    const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 48, 25);
+    const grid = new Map(), movers = [];
+    for (let i = lo; i < hi; i++) {
+      const e = this.enemies[i];
+      if (!e.alive || e.elite || !e._charging) continue;
+      movers.push(e);
+      const k = `${Math.floor(e.x / cell)},${Math.floor(e.z / cell)}`;
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(e);
+    }
+    const railX = SETTINGS.bridge.width / 2 - 0.5;
+    for (const e of movers) {
+      let px = 0, pz = 0;
+      const cx = Math.floor(e.x / cell), cz = Math.floor(e.z / cell);
+      for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
+        for (const o of grid.get(`${gx},${gz}`) ?? []) {
+          if (o === e) continue;
+          const dx = e.x - o.x, dz = e.z - o.z, d2 = dx * dx + dz * dz;
+          if (d2 >= minDist * minDist || d2 === 0) continue;
+          const d = Math.sqrt(d2), push = (minDist - d) / 2;
+          px += (dx / d) * push; pz += (dz / d) * push;
+        }
+      }
+      if (!px && !pz) continue;
+      e.x = Math.min(railX, Math.max(-railX, e.x + px));
+      e.z += pz;
+      if (inDividerSection(e.z, 0.9)) e.x = e.x < 0 ? Math.min(e.x, -0.45) : Math.max(e.x, 0.45);
+      this._writeEnemyMatrix(e);
+    }
+  },
+
   update(dt, crowdCenter) {
     const cfg = SETTINGS.enemies;
     this._squadZ = crowdCenter.z;
@@ -304,11 +339,12 @@ export const combatMethods = {
       // v1.9.8: divider-separated straggler — pursue forward (-Z) along its
       // own lane, clamped away from x = 0, until the divider ends; then the
       // normal charge below steers it laterally across the open bridge.
-      const separated = !e.elite && inDividerSection(e.z) && inDividerSection(crowdCenter.z)
+      const prevX = e.x, prevZ = e.z; // v1.9.9: velocity for facing below
+      const separated = !e.elite && inDividerSection(e.z, 0.9) && inDividerSection(crowdCenter.z, 0.9)
         && Math.sign(e.x) !== Math.sign(crowdCenter.x);
       if (separated) {
         e._charging = true; // running animation (see enemyAliens._setAlienLocomotion)
-        e.z -= SETTINGS.enemies.holdTheLine.chargeSpeed * dt;
+        e.z -= SETTINGS.enemies.holdTheLine.chargeSpeed * dt; // forward -Z until 0.9 clear of tip
         e.x = e.x < 0 ? Math.min(e.x, -0.45) : Math.max(e.x, 0.45);
       } else {
       // v1.9.0: within chargeRange behind the front line, charge the squad
@@ -323,7 +359,7 @@ export const combatMethods = {
         const nextZ = e.z + (cdz / clen) * step;
         // v1.9.5: never cross the center divider (x = 0) inside a divider
         // Z-zone; keep the lane side the enemy started on.
-        if (inDividerSection(e.z) || inDividerSection(nextZ)) {
+        if (inDividerSection(e.z, 0.9) || inDividerSection(nextZ, 0.9)) {
           e.x = prevX < 0 ? Math.min(nextX, -0.45) : Math.max(nextX, 0.45);
         } else {
           e.x = nextX;
@@ -334,7 +370,9 @@ export const combatMethods = {
       const dx = crowdCenter.x - e.x;
       const dz = crowdCenter.z - e.z;
       const d = Math.hypot(dx, dz) || 0.0001;
-      e.rotY = Math.atan2(dx, dz);
+      // v1.9.9: face direction of travel while moving; toward squad when stationary.
+      const vx = e.x - prevX, vz = e.z - prevZ;
+      e.rotY = (vx !== 0 || vz !== 0) ? Math.atan2(vx, vz) : Math.atan2(dx, dz);
       this._writeEnemyMatrix(e);
 
       if (e.elite) {
@@ -352,6 +390,8 @@ export const combatMethods = {
         this.crowd.loseSoldier();
       }
     }
+
+    this._separateMovingEnemies(crowdCenter); // v1.9.9
 
     // Two-tier alien LOD: near-tier pool clones advance here; the far tier is
     // drawn by the instanced alien batches (matrices kept in sync above).
