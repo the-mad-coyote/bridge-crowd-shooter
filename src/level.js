@@ -68,10 +68,16 @@ function buildWaveTriggers(bossZ, stage) {
   const stageScale = 1 + (stage - 1) * SETTINGS.stage.waveSizePerStage;
   const waves = [];
   let i = 0;
+  const ed = SETTINGS.enemies.earlyDensity;
   for (let z = cfg.startZ; z >= endZ; z -= cfg.spacing, i++) {
+    // v1.9.0: first-quarter density ramps from minFactor to 1.0 (~45% fewer
+    // early enemies), reaching full density by the quarter mark.
+    const progress = Math.min(1, Math.max(0, (cfg.startZ - z) / Math.max(1, cfg.startZ - endZ)));
+    const densityFactor = progress < ed.quarter
+      ? ed.minFactor + (1 - ed.minFactor) * (progress / ed.quarter) : 1;
     waves.push({
       triggerZ: Math.round(z),
-      rows: Math.max(1, Math.round(cfg.rows * stageScale)),
+      rows: Math.max(1, Math.round(cfg.rows * stageScale * densityFactor)),
       // Tactical gaps: Z breathing row every `everyRows` rows + a lateral
       // corridor cycled per wave (deterministic for a given stage)
       gapEvery: gaps.everyRows,

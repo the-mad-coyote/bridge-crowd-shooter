@@ -160,6 +160,16 @@ export const combatMethods = {
     return false;
   },
 
+  /** v1.9.0: true if any alive enemy is at/past the front line (squadZ - frontOffset). */
+  hasFrontLineEnemy(squadZ) {
+    const [lo, hi] = this.getActiveEnemyRange(squadZ, SETTINGS.enemies.holdTheLine.frontOffset, 25);
+    for (let i = lo; i < hi; i++) {
+      const e = this.enemies[i];
+      if (e.alive && e.z >= squadZ - SETTINGS.enemies.holdTheLine.frontOffset) return true;
+    }
+    return false;
+  },
+
   /** Bullet hit test against enemy soldiers. Consumes the bullet on a hit. */
   hitTest(pos) {
     const cfg = SETTINGS.enemies;
@@ -262,6 +272,15 @@ export const combatMethods = {
       if (ai < aHi && e._debug) continue;
       if (!e.alive) continue;
       if (Math.abs(e.z - crowdCenter.z) >= cfg.activeRange) continue;
+      // v1.9.0: within chargeRange behind the front line, charge the squad
+      // center (facing it); contact resolves via the clash below.
+      e._charging = !e.elite && e.z >= crowdCenter.z - SETTINGS.enemies.holdTheLine.chargeRange;
+      if (e._charging) {
+        const cdx = crowdCenter.x - e.x, cdz = crowdCenter.z - e.z;
+        const clen = Math.hypot(cdx, cdz) || 1;
+        const step = Math.min(clen, SETTINGS.enemies.holdTheLine.chargeSpeed * dt);
+        e.x += (cdx / clen) * step; e.z += (cdz / clen) * step;
+      }
       const dx = crowdCenter.x - e.x;
       const dz = crowdCenter.z - e.z;
       const d = Math.hypot(dx, dz) || 0.0001;

@@ -240,6 +240,7 @@ export class Crowd {
     this.group = new THREE.Group();
     scene.add(this.group);
 
+    this.holdLine = false; // v1.9.0: set by main.js from EnemyManager front-line check
     this.center = new THREE.Vector3(0, 0, SETTINGS.crowd.startZ);
     this.targetX = 0;
     this.keyDir = 0; // -1 left, +1 right, 0 none (set by main.js input)
@@ -340,6 +341,7 @@ export class Crowd {
 
   /** Reset the squad to its initial state for a fresh run. */
   reset() {
+    this.holdLine = false;
     this.center.set(0, 0, SETTINGS.crowd.startZ);
     this.targetX = 0;
     this.keyDir = 0;
@@ -411,7 +413,7 @@ export class Crowd {
     // Smoothly slide the squad center toward the target
     const lerp = 1 - Math.exp(-10 * dt);
     this.center.x += (this.targetX - this.center.x) * lerp;
-    this.center.z -= c.speed * dt;
+    if (!this.holdLine) this.center.z -= c.speed * dt; // v1.9.0: hold-the-line halt (steering/fire continue)
     const stopped = this.zLimit !== null && this.center.z < this.zLimit;
     if (stopped) {
       this.center.z = this.zLimit; // stopped in front of the boss

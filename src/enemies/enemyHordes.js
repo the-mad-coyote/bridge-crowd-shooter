@@ -153,10 +153,19 @@ export class EnemyManager {
         const z = baseZ - r * f.rowSpacing;
         if (Math.abs(z - playerStartZ) < safeRadius) continue; // v1.1.3 safe zone
         const inDivider = this._inDividerSection(z);
-        for (let x = carpet.xMin; x <= carpet.xMax + 0.001; x += f.colSpacing) {
+        let colIdx = 0;
+        for (let x = carpet.xMin; x <= carpet.xMax + 0.001; x += f.colSpacing, colIdx++) {
           if (inDivider && Math.abs(x) < dividerKeepOut) continue;
           if (this._inLateralGap(x, wave.gapStyle)) continue;
           if (this._nearObstacle(x, z)) continue;
+          // v1.9.0: early left flank (x<0) thinned deterministically, ramping
+          // from leftFactor to full density by the quarter mark.
+          const ed = cfg.earlyDensity;
+          const waveProgress = Math.abs(baseZ) / bridgeLen;
+          if (x < 0 && waveProgress < ed.quarter) {
+            const keepFactor = ed.leftFactor + (1 - ed.leftFactor) * (waveProgress / ed.quarter);
+            if (((r * 7 + colIdx * 3) % 10) / 10 >= keepFactor) continue;
+          }
           waveEnemies.push({
             x,
             z,

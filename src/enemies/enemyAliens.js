@@ -236,15 +236,25 @@ export const alienMethods = {
     this._resetAlienPose(slot.body);
   },
 
-  /** Pick the idle clip (falling back to 'walk', then any clip). */
-  _pickAlienClip() {
+  /** Pick the idle clip (falling back to 'walk', then any clip); 'walk' prefers the walk clip. */
+  _pickAlienClip(kind) {
     const cfg = SETTINGS.enemies.model;
+    const primary = kind === 'walk' ? cfg.walkClip : cfg.idleClip;
+    const fallback = kind === 'walk' ? cfg.idleClip : cfg.walkClip;
     return (
-      alienState.clips.find((c) => c.name === cfg.idleClip) ||
-      alienState.clips.find((c) => c.name === cfg.walkClip) ||
-      alienState.clips[0] ||
-      null
+      alienState.clips.find((c) => c.name === primary) ||
+      alienState.clips.find((c) => c.name === fallback) ||
+      alienState.clips[0] || null
     );
+  },
+
+  /** v1.9.0: switch a pooled alien between idle and walk/sprint locomotion. */
+  _setAlienLocomotion(slot, charging) {
+    if (!slot.mixer || slot._charging === charging) return;
+    slot._charging = charging;
+    slot.mixer.stopAllAction();
+    const clip = this._pickAlienClip(charging ? 'walk' : 'idle');
+    if (clip) { const a = slot.mixer.clipAction(clip); a.reset(); a.play(); a.time = Math.random() * clip.duration; }
   },
 
   /**
@@ -312,8 +322,8 @@ export const alienMethods = {
         if (Math.abs(e.z - squadZ) >= nearRange) continue;
         buf.push(e);
       }
-      // Nearest-first so the bounded pool always covers the closest enemies.
-      buf.sort((a, b) => Math.abs(a.z - squadZ) - Math.abs(b.z - squadZ));
+      // v1.9.0: charging enemies get pool priority, then nearest-first.
+      buf.sort((a, b) => ((b._charging ? 1 : 0) - (a._charging ? 1 : 0)) || Math.abs(a.z - squadZ) - Math.abs(b.z - squadZ));
       let slotIdx = 0;
       for (const e of buf) {
         while (slotIdx < this.pool.length && this.pool[slotIdx].enemy) slotIdx++;
@@ -325,8 +335,9 @@ export const alienMethods = {
     // 3. Advance the pooled mixers and keep the clones facing the squad.
     for (const slot of this.pool) {
       if (!slot.enemy) continue;
-      if (slot.mixer) slot.mixer.update(dt);
       const e = slot.enemy;
+      this._setAlienLocomotion(slot, !!e._charging); // v1.9.0 walk while charging
+      if (slot.mixer) slot.mixer.update(dt);
       slot.wrap.position.set(e.x, 0, e.z);
       slot.wrap.rotation.y = e.rotY;
     }

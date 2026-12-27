@@ -417,6 +417,7 @@ function frame() {
   fill.position.set(crowd.center.x, 3.5, snapZ);
 
   if (state === 'playing' && !paused) {
+    crowd.holdLine = enemies.hasFrontLineEnemy(crowd.center.z); // v1.9.0 hold-the-line
     crowd.update(dt);
     projectiles.update(dt);
     effects.update(dt);

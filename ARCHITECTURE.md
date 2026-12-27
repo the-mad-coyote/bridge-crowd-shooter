@@ -6,6 +6,11 @@
 
 Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run dev`
 
+> **v1.9.0:** Hold-the-Line — squad halts on front-line enemies
+> (`hasFrontLineEnemy`/`Crowd.holdLine`); near enemies charge at
+> `holdTheLine.chargeSpeed` with walk animation + pool priority; crowd 25%
+> slower, bridge halved; early density/left-flank ramp (`earlyDensity`).
+>
 > **v1.8.1:** `getActiveEnemyRange()` binary-searches the Z-sorted enemy array
 > (fog/active window only in combat, alien and elite sync); elite views pooled
 > (cap 6, nearest-first); gates/barrels fog-distance culled; alien near tier
@@ -74,7 +79,7 @@ Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run de
 
 ## Coordinates & States
 
-- Forward is −Z; squad z 0 → `bossZ` (stage 1 −1900, −400/stage). Deck top
+- Forward is −Z; squad z 0 → `bossZ` (stage 1 −950, −200/stage). Deck top
   y 0; X clamped to railings / divider lanes; gates apply by x side.
 - States: `start` → `playing` → `victory` | `gameover`. Sim gated on
   `playing && !paused` (P / tap STAGE); render/camera always run; pause

@@ -1,11 +1,11 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.8.1';
+export const GAME_VERSION = '1.9.0';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
   // enemy/barrel/boss difficulty (stage 1 uses the base values).
   stage: {
-    bridgeLengthPerStage: 400, // extra bridge length per stage
+    bridgeLengthPerStage: 200, // v1.9.0: extra bridge length per stage (halved)
     enemyHpPerStage: 1, // extra HP per enemy soldier per stage (base 5)
     waveSizePerStage: 0.5, // +50% enemies per wave per stage
     barrelHpPerStage: 0.6, // +60% barrel HP per stage
@@ -20,7 +20,7 @@ export const SETTINGS = {
   },
   bridge: {
     width: 12,
-    baseLength: 2000, // stage 1 playable length; +stage.bridgeLengthPerStage per stage
+    baseLength: 1000, // v1.9.0: stage 1 playable length (halved); +stage.bridgeLengthPerStage per stage
     deckOvershoot: 120, // deck + railings continue this far past `length`
     startZ: 10,
     segmentLength: 20,
@@ -68,7 +68,7 @@ export const SETTINGS = {
   },
   crowd: {
     startZ: 0,
-    speed: 3.84, // another 20% slower march (4.8 → 3.84; was 6) — deliberate shooting; fireRate unchanged
+    speed: 2.88, // v1.9.0: 25% slower march (3.84 → 2.88) — deliberate shooting; fireRate unchanged
     maxSoldiers: 48,
     initialSoldiers: 1, // grow the army via +1 pads and gates
     soldierSpacing: 0.95,
@@ -170,6 +170,14 @@ export const SETTINGS = {
     // depth: the carpet already starts at z −60, but `_spawnAllEnemies()` now
     // enforces the invariant explicitly.
     startSafeRadius: 30,
+    // v1.9.0 Hold-the-Line: halt forward march when any alive enemy reaches
+    // the front line; enemies within chargeRange of the front line charge the
+    // squad center instead of standing still.
+    holdTheLine: { frontOffset: 1.5, chargeRange: 6, chargeSpeed: 3.4 },
+    // v1.9.0 fair early spawns: first-quarter density ramps from minFactor
+    // to 1.0; left-flank (x<0) spawns in the first quarter are thinned to
+    // leftFactor (ramping to 1.0 by the quarter mark).
+    earlyDensity: { quarter: 0.25, minFactor: 0.55, leftFactor: 0.5 },
     // Dense stationary carpet (built by level.js): full-width blocks every
     // `spacing` units from startZ to the boss. The right-edge pad lane
     // (x > xMax) and center-divider strips stay clear; gates/barrels are
@@ -255,7 +263,7 @@ export const SETTINGS = {
     },
   },
   boss: {
-    baseZ: -1900, // stage 1 boss position; pushed back by stage.bridgeLengthPerStage per stage
+    baseZ: -950, // v1.9.0: stage 1 boss position (halved); pushed back by stage.bridgeLengthPerStage per stage
     hp: 650, // 2.5x buff — the fight used to end almost instantly
     scale: 4.2,
     engageRadius: 4.0,

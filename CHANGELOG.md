@@ -3,6 +3,15 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.0]
+- **Hold-the-Line cleanup:** squad halts while a front-line enemy remains
+  within `holdTheLine.frontOffset` (steering/auto-fire continue); enemies
+  within `chargeRange` charge the squad at `chargeSpeed` (walk animation +
+  near-pool priority). Pacing 25% slower (`crowd.speed` 2.88), bridge halved
+  (1000 base, +200/stage, boss −950). Early waves ramped from 0.55 density
+  and left flank thinned to 0.5 in the first quarter. SkinnedMesh soldiers,
+  rifles, Super Soldiers, Boss, SFX and water shader preserved.
+
 ## [1.8.1]
 - **Perf:** Z-sorted active-window queries — `getActiveEnemyRange()` binary-searches
   the non-increasing-Z enemy array so `enemyCombat.update()`/`hitTest()`,
