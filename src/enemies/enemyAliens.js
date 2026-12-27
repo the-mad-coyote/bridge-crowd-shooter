@@ -155,7 +155,7 @@ export const alienMethods = {
    * every batch's `.count` to the visible set, so distant carpet enemies
    * hidden by the fog cost zero vertex work. All four batches (body, head,
    * red eyes, night halo) are rewritten in lockstep — index i in one is
-   * index i in all — and `_syncAlienEyeInstances` mirrors the count.
+   * index i in all (v1.8.0: `_writeAlienMatrix` writes all four in lockstep).
    * Enemies outside the window keep their stale matrices but sit above
    * `.count`, so they are never drawn; re-entering the window re-compacts
    * them in via `_writeAlienMatrix`.
@@ -187,32 +187,6 @@ export const alienMethods = {
       if (this.alienEyeGlowInst) this.alienEyeGlowInst.count = idx;
       this._matrixDirty = true;
     }
-  },
-
-  /**
-   * v1.3.5: keep the far-tier eye batch a strict 1:1 copy of the body
-   * batch. The eye geometry is baked in the alien's unscaled model space,
-   * so every eye instance transform is identical to its alien body's —
-   * copy the body matrices verbatim (`getMatrixAt` -> `setMatrixAt`,
-   * including the zero-scale matrices `_hideEnemy` writes for dead or
-   * near-pooled slots), mirror `.count`, and flag the eye buffer for
-   * upload. The shared `_matrixDirty` flush only flags body/head, so the
-   * GPU would otherwise keep stale eye transforms — distant eyes drifting
-   * down the bridge or floating in mid-air after their alien dies or
-   * switches to the near SkinnedMesh pool. Called once per frame from
-   * `_syncAlienModels`.
-   */
-  _syncAlienEyeInstances() {
-    if (!this.alienEyeInst || !this.alienBodyInst) return;
-    this.alienEyeInst.count = this.alienBodyInst.count;
-    if (this.alienEyeGlowInst) this.alienEyeGlowInst.count = this.alienBodyInst.count;
-    for (let i = 0; i < this.alienBodyInst.count; i++) {
-      this.alienBodyInst.getMatrixAt(i, _mat4);
-      this.alienEyeInst.setMatrixAt(i, _mat4);
-      if (this.alienEyeGlowInst) this.alienEyeGlowInst.setMatrixAt(i, _mat4);
-    }
-    this.alienEyeInst.instanceMatrix.needsUpdate = true;
-    if (this.alienEyeGlowInst) this.alienEyeGlowInst.instanceMatrix.needsUpdate = true;
   },
 
   /**
@@ -300,9 +274,7 @@ export const alienMethods = {
    *     band (sorted by distance; the pool is bounded, so the closest enemies
    *     always get the animated clones),
    *  3. advance the pooled mixers by `dt` and re-face the squad,
-   *  4. mirror the far-tier eye batch onto the body batch (matrices,
-   *     count and upload flag) so distant eyes never drift or float
-   *     (v1.3.5).
+   *  4. rebuild the dense far-tier array (all four batches in lockstep).
    * Distant enemies are drawn by the far-tier InstancedMesh batches (their
    * matrices are written on spawn/rotation/kill), so the whole carpet always
    * renders as alien models — no red-cylinder pop-in at any distance.
@@ -359,11 +331,7 @@ export const alienMethods = {
     //    array from the enemies inside the fog window and shrink every
     //    batch's count to the visible set.
     this._cullFarTier(squadZ);
-
-    // 5. v1.3.5: copy the body batch onto the eye batch 1:1 (matrices +
-    //    count) and flag the upload, so every distant eye matches its
-    //    alien body with zero drift and disappears immediately when the
-    //    alien dies or enters the near pool (zero-scale slots included).
-    this._syncAlienEyeInstances();
+    // v1.8.0: eye/glow batches are written in lockstep by _writeAlienMatrix
+    // and flushed via the shared _matrixDirty flag — no second copy pass.
   },
 };

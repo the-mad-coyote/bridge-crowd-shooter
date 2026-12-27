@@ -63,12 +63,16 @@ export class Bridge {
     const totalLen = b.length + b.deckOvershoot;
     const segCount = Math.ceil(totalLen / b.segmentLength);
     const geo = new THREE.BoxGeometry(b.width, b.deckThickness, b.segmentLength);
+    // v1.8.0: one InstancedMesh for all deck segments (was segCount Meshes).
+    const deck = new THREE.InstancedMesh(geo, mat, segCount);
+    const m = new THREE.Matrix4();
     for (let i = 0; i < segCount; i++) {
-      const seg = new THREE.Mesh(geo, mat);
-      seg.position.set(0, -b.deckThickness / 2, b.startZ - b.segmentLength * (i + 0.5));
-      seg.receiveShadow = true;
-      this.group.add(seg);
+      m.setPosition(0, -b.deckThickness / 2, b.startZ - b.segmentLength * (i + 0.5));
+      deck.setMatrixAt(i, m);
     }
+    deck.instanceMatrix.needsUpdate = true;
+    deck.receiveShadow = true;
+    this.group.add(deck);
   }
 
   _buildRailings() {

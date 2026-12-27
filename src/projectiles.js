@@ -12,18 +12,37 @@ export class ProjectileSystem {
 
     const geo = new THREE.SphereGeometry(0.09, 6, 6);
     const mat = new THREE.MeshBasicMaterial({ color: SETTINGS.colors.bullet });
-
+    // v1.8.0: one InstancedMesh for the whole pool; inactive slots are
+    // zero-scale matrices. Pool semantics / round-robin cursor unchanged.
+    this.inst = new THREE.InstancedMesh(geo, mat, p.poolSize);
+    this.inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.inst.frustumCulled = false;
+    scene.add(this.inst);
+    this._m = new THREE.Matrix4();
+    this._q = new THREE.Quaternion();
+    this._s = new THREE.Vector3();
+    this._hitPos = new THREE.Vector3();
     this.pool = [];
     for (let i = 0; i < p.poolSize; i++) {
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.visible = false;
-      scene.add(mesh);
-      this.pool.push({ mesh, active: false, traveled: 0 });
+      this._write(i, 0, 0, 0, 0);
+      this.pool.push({ active: false, traveled: 0, x: 0, y: 0, z: 0 });
     }
+    this.inst.instanceMatrix.needsUpdate = true;
     this._cursor = 0;
 
     /** Optional callback: (position) => boolean. Return true to consume the bullet. */
     this.onHit = null;
+  }
+
+  _write(i, x, y, z, scale) {
+    this._m.compose(this._hitPos.set(x, y, z), this._q.identity(), this._s.setScalar(scale));
+    this.inst.setMatrixAt(i, this._m);
+  }
+
+  _deactivate(i, b) {
+    b.active = false;
+    this._write(i, b.x, b.y, b.z, 0);
+    this.inst.instanceMatrix.needsUpdate = true;
   }
 
   /** Fire a bullet from (x, y, z) toward -Z. Silently skips if pool is exhausted. */
@@ -36,35 +55,40 @@ export class ProjectileSystem {
       this._cursor = (i + 1) % this.pool.length;
       b.active = true;
       b.traveled = 0;
-      b.mesh.visible = true;
-      b.mesh.position.set(x, y, z);
+      b.x = x; b.y = y; b.z = z;
+      this._write(i, x, y, z, 1);
+      this.inst.instanceMatrix.needsUpdate = true;
       return;
     }
   }
 
   /** Deactivate every pooled bullet (used when resetting a run). */
   reset() {
-    for (const b of this.pool) {
-      b.active = false;
-      b.mesh.visible = false;
+    for (let i = 0; i < this.pool.length; i++) {
+      this.pool[i].active = false;
+      this._write(i, 0, 0, 0, 0);
     }
+    this.inst.instanceMatrix.needsUpdate = true;
   }
 
   update(dt) {
-    for (const b of this.pool) {
+    for (let i = 0; i < this.pool.length; i++) {
+      const b = this.pool[i];
       if (!b.active) continue;
       const step = this.speed * dt;
-      b.mesh.position.z -= step;
+      b.z -= step;
       b.traveled += step;
-      if (this.onHit && this.onHit(b.mesh.position)) {
-        b.active = false;
-        b.mesh.visible = false;
+      this._hitPos.set(b.x, b.y, b.z);
+      if (this.onHit && this.onHit(this._hitPos)) {
+        this._deactivate(i, b);
         continue;
       }
       if (b.traveled >= this.maxDistance) {
-        b.active = false;
-        b.mesh.visible = false;
+        this._deactivate(i, b);
+        continue;
       }
+      this._write(i, b.x, b.y, b.z, 1);
+      this.inst.instanceMatrix.needsUpdate = true;
     }
   }
 }

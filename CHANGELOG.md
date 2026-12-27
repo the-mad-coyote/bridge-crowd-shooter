@@ -3,6 +3,17 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.8.0]
+- **Perf:** bridge deck is one `InstancedMesh` (was ~106 meshes) and all 220
+  projectiles are one `InstancedMesh` (inactive slots zero-scale); rifle
+  static sub-geometries merged into one geometry per material and only the
+  main soldier `SkinnedMesh` casts a shadow (walk/sprint + arm-right rifle
+  preserved); removed the redundant `_syncAlienEyeInstances` copy pass (eye/
+  glow batches written in lockstep by `_writeAlienMatrix`, flushed via
+  `_matrixDirty`); camera `far` tightened to `fogFar + 40` (~300); deduped
+  `_inDividerSection` into `utils.inDividerSection`. No file paths or public
+  APIs changed.
+
 ## [1.7.4]
 - **Fix:** removed the `floor()` cell-hash sparkle (blocky daytime pixels) and
   replaced the fragment ripple field with domain-warped, non-repeating ridged

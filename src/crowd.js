@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SETTINGS } from './settings.js';
-import { clamp } from './utils.js';
+import { clamp, inDividerSection } from './utils.js';
 import { playShoot, playFootstep } from './sfx.js';
 
 // Shared geometry / materials — every soldier reuses these
@@ -22,12 +23,10 @@ function buildSoldier() {
   g.add(body);
 
   const head = new THREE.Mesh(HEAD_GEO, HEAD_MAT);
-  head.castShadow = true;
-  head.position.y = 1.08;
+  head.position.y = 1.08; // v1.8.0: only the main body casts a shadow
   g.add(head);
 
   const gun = new THREE.Mesh(GUN_GEO, GUN_MAT);
-  gun.castShadow = true;
   gun.position.set(0.18, 0.78, -0.28);
   g.add(gun);
 
@@ -100,6 +99,32 @@ export const soldierReady = Promise.all([
     soldierState.failed = true; // keep the blue primitive fallback
   });
 
+let _weaponPartsCache = null;
+/** Merge the rifle template's static meshes into one geometry per material
+ *  (baked in template space; cached once, shared by every soldier). Falls
+ *  back to the unmerged clone parts if any geometry cannot be merged. */
+function _mergedWeaponParts() {
+  if (_weaponPartsCache) return _weaponPartsCache;
+  const tpl = soldierState.weaponTemplate;
+  tpl.updateMatrixWorld(true);
+  const byMat = new Map();
+  tpl.traverse((o) => {
+    if (!o.isMesh) return;
+    let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    geo.applyMatrix4(o.matrixWorld);
+    if (!byMat.has(o.material)) byMat.set(o.material, []);
+    byMat.get(o.material).push(geo);
+  });
+  const parts = [];
+  for (const [material, geos] of byMat) {
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (merged) parts.push({ geometry: merged, material });
+    else for (const g of geos) parts.push({ geometry: g, material });
+  }
+  _weaponPartsCache = parts;
+  return parts;
+}
+
 /**
  * Build one animated 3D soldier: a SkeletonUtils.clone of the soldier glb
  * (scaled to world height, ground-aligned, turned to face the -Z march
@@ -117,19 +142,25 @@ function buildModelSoldier() {
   g.add(body);
 
   // Rifle: grip at the measured hand point, barrel rotated onto the arm axis.
-  const weapon = soldierState.weaponTemplate.clone();
+  // v1.8.0: merged static sub-geometries (one mesh per material, cached from
+  // the template) instead of a multi-mesh clone — same grip/yaw/muzzle.
+  const weapon = new THREE.Group();
   weapon.position.set(WEAPON_GRIP.x, WEAPON_GRIP.y, WEAPON_GRIP.z);
   weapon.rotation.y = WEAPON_YAW;
+  for (const part of _mergedWeaponParts()) weapon.add(new THREE.Mesh(part.geometry, part.material));
   const armRight = body.getObjectByName('arm-right');
   (armRight || body).add(weapon);
 
-  // Shadows: the glb clone + rifle cast onto the deck (per-mesh flags; the
-  // shared template materials/geometries are never touched).
+  // v1.8.0: only the main (first) SkinnedMesh casts a shadow; submeshes and
+  // the rifle do not. Walk/sprint mixers and the arm-right rifle are untouched.
+  let mainBody = true;
   body.traverse((o) => {
-    if (o.isMesh) o.castShadow = true;
-  });
-  weapon.traverse((o) => {
-    if (o.isMesh) o.castShadow = true;
+    if (o.isSkinnedMesh) {
+      o.castShadow = mainBody;
+      mainBody = false;
+    } else if (o.isMesh) {
+      o.castShadow = false;
+    }
   });
 
   // Muzzle marker just past the barrel tip — bullets spawn from the rifle.
@@ -490,12 +521,8 @@ export class Crowd {
     }
   }
 
-  /** True when a z coordinate falls inside one of the bridge divider sections. */
   _inDividerSection(z) {
-    for (const sec of SETTINGS.bridge.dividerSections) {
-      if (z <= sec.zStart && z >= sec.zEnd) return true;
-    }
-    return false;
+    return inDividerSection(z); // v1.8.0: shared helper (see utils.js)
   }
 
   /**

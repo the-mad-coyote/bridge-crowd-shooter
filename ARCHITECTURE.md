@@ -6,6 +6,13 @@
 
 Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run dev`
 
+> **v1.8.0:** bridge deck and projectiles are single `InstancedMesh`es; rifle
+> static geometries are merged (one mesh per material, cached); only the main
+> soldier `SkinnedMesh` casts a shadow; far-tier eye/glow batches are written
+> in lockstep by `_writeAlienMatrix` (no `_syncAlienEyeInstances` copy pass);
+> camera `far = SETTINGS.sky.fogFar + 40`; `_inDividerSection` deduped into
+> `utils.inDividerSection`. All file paths and public APIs unchanged.
+
 ## File Map
 
 | File | Summary |

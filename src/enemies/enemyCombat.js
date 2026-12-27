@@ -3,6 +3,7 @@
 import { SETTINGS } from '../settings.js';
 import { DEBUG_CAPACITY, _enemyPos } from './enemyModels.js';
 import { playShieldHit, playSwordSlash, playEnemyDie } from '../sfx.js';
+import { inDividerSection } from '../utils.js';
 
 export const combatMethods = {
   /**
@@ -106,12 +107,8 @@ export const combatMethods = {
     for (let i = 0; i < losses; i++) this.crowd.loseSoldier();
   },
 
-  /** True when a z coordinate falls inside one of the bridge divider sections. */
   _inDividerSection(z) {
-    for (const sec of SETTINGS.bridge.dividerSections) {
-      if (z <= sec.zStart && z >= sec.zEnd) return true;
-    }
-    return false;
+    return inDividerSection(z); // v1.8.0: shared helper (see utils.js)
   },
 
   /** True when (x, z) overlaps a gate panel or barrel — keep the carpet clear. */
@@ -269,6 +266,8 @@ export const combatMethods = {
       if (this.alienBodyInst) {
         this.alienBodyInst.instanceMatrix.needsUpdate = true;
         this.alienHeadInst.instanceMatrix.needsUpdate = true;
+        if (this.alienEyeInst) this.alienEyeInst.instanceMatrix.needsUpdate = true; // v1.8.0
+        if (this.alienEyeGlowInst) this.alienEyeGlowInst.instanceMatrix.needsUpdate = true; // v1.8.0
       }
       this._matrixDirty = false;
     }

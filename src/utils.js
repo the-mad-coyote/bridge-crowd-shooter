@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SETTINGS } from './settings.js';
 
 /** Wooden plank texture for the bridge deck (procedural, no image files). */
 export function makePlankTexture(base, dark) {
@@ -152,6 +153,14 @@ export function makeBarrelTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+/** True when z falls inside one of the bridge divider sections (v1.8.0 dedup). */
+export function inDividerSection(z) {
+  for (const sec of SETTINGS.bridge.dividerSections) {
+    if (z <= sec.zStart && z >= sec.zEnd) return true;
+  }
+  return false;
 }
 
 /** Clamp a number to [min, max]. */

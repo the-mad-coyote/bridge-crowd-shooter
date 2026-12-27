@@ -39,7 +39,7 @@ const camera = new THREE.PerspectiveCamera(
   cam.fov,
   window.innerWidth / window.innerHeight,
   0.1,
-  500
+  SETTINGS.sky.fogFar + 40 // v1.8.0: fog hides everything beyond ~300
 );
 camera.position.set(0, cam.height, SETTINGS.crowd.startZ + cam.distance);
 
