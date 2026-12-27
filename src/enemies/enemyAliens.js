@@ -117,7 +117,11 @@ export const alienMethods = {
   _writeAlienMatrix(e) {
     if (!this.alienBodyInst) return;
     const s = e.elite ? SETTINGS.enemies.elite.scale : 1;
-    _euler.set(0, e.rotY, 0);
+    // v1.9.13: eyes/glow share the exact yaw (e.rotY) local space of body/head
+    // — eyeGeoFar/eyeGlowGeoFar are baked in the same bind-pose frame — so
+    // they face forward along the face and never lag or clip inside the head.
+    const yaw = e.rotY ?? e.yaw ?? 0;
+    _euler.set(0, yaw, 0);
     _quat.setFromEuler(_euler);
     _mat4.compose(_vPos.set(e.x, 0, e.z), _quat, _vScale.setScalar(s));
     this.alienBodyInst.setMatrixAt(e.index, _mat4);

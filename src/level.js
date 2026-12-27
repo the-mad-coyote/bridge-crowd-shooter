@@ -75,13 +75,18 @@ function buildWaveTriggers(bossZ, stage) {
     const progress = Math.min(1, Math.max(0, (cfg.startZ - z) / Math.max(1, cfg.startZ - endZ)));
     const densityFactor = progress < ed.quarter
       ? ed.minFactor + (1 - ed.minFactor) * (progress / ed.quarter) : 1;
+    // v1.9.13: waves overlapping a divider spawn on one side only.
+    const rows = Math.max(1, Math.round(cfg.rows * stageScale * densityFactor));
+    const baseZ = Math.round(z) - SETTINGS.enemies.waveLead;
+    const overlapsDivider = SETTINGS.bridge.dividerSections.some((s) => baseZ <= s.zStart && baseZ - (rows - 1) * SETTINGS.enemies.formation.rowSpacing >= s.zEnd);
     waves.push({
       triggerZ: Math.round(z),
-      rows: Math.max(1, Math.round(cfg.rows * stageScale * densityFactor)),
+      rows,
       // Tactical gaps: Z breathing row every `everyRows` rows + a lateral
       // corridor cycled per wave (deterministic for a given stage)
       gapEvery: gaps.everyRows,
       gapStyle: gaps.styles[i % gaps.styles.length],
+      dividerSide: overlapsDivider ? (i % 2 === 0 ? 1 : -1) : 0,
     });
   }
   return waves;

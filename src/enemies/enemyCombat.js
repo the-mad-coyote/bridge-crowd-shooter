@@ -274,23 +274,28 @@ export const combatMethods = {
     }
   },
 
-  /** v1.9.12: 2-pass 2D separation (minDist 0.75) across ALL moving enemies
-   *  (Rule 2 + proactive head-on chargers within 28 ahead), via a spatial hash;
-   *  clamped inside rails and outside active dividers (abs(x) >= 0.5). */
+  /** v1.9.13: 3-iteration 2D separation (minDist 0.90) across ALL moving
+   *  enemies (Rule 2 + proactive head-on chargers within 28 ahead), via a
+   *  spatial hash rebuilt each iteration; clamped inside rails and outside
+   *  active dividers (abs(x) >= 0.5). Last movement step in update(). */
   _separateMovingEnemies(crowdCenter) {
-    const minDist = 0.75, cell = minDist;
+    const minDist = 0.90, cell = minDist;
     const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 28, 25);
-    const grid = new Map(), movers = [];
+    const movers = [];
     for (let i = lo; i < hi; i++) {
       const e = this.enemies[i];
       if (!e.alive || e.elite || !e._charging) continue;
       movers.push(e);
-      const k = `${Math.floor(e.x / cell)},${Math.floor(e.z / cell)}`;
-      if (!grid.has(k)) grid.set(k, []);
-      grid.get(k).push(e);
     }
     const railX = SETTINGS.bridge.width / 2 - 0.5;
-    for (let iter = 0; iter < 2; iter++) for (const e of movers) {
+    for (let iter = 0; iter < 3; iter++) {
+      const grid = new Map();
+      for (const e of movers) {
+        const k = `${Math.floor(e.x / cell)},${Math.floor(e.z / cell)}`;
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(e);
+      }
+      for (const e of movers) {
       let px = 0, pz = 0;
       const cx = Math.floor(e.x / cell), cz = Math.floor(e.z / cell);
       for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) {
@@ -307,6 +312,7 @@ export const combatMethods = {
       e.z += pz;
       if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
       this._writeEnemyMatrix(e);
+      }
     }
   },
 

@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.9.12';
+export const GAME_VERSION = '1.9.13';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -28,15 +28,15 @@ export const SETTINGS = {
     railingHeight: 1.1,
     railPostSpacing: 4,
     // Lane-split sections get a center divider railing (gameplay added later)
-    // v1.9.6: short tactical islands (19 units) with 16-35 unit open gaps so
-    // counter-marching enemies wrap around quickly instead of softlocking.
-    dividerSegmentLength: 19,
+    // v1.9.13: short tactical islands (12 units, 10-14 range) with 23-28
+    // unit open gaps so counter-marching enemies wrap around quickly.
+    dividerSegmentLength: 12,
     dividerGapMin: 16,
     dividerSections: [
-      { zStart: -60, zEnd: -79 },
-      { zStart: -95, zEnd: -114 },
-      { zStart: -135, zEnd: -154 },
-      { zStart: -170, zEnd: -189 },
+      { zStart: -60, zEnd: -72 },
+      { zStart: -95, zEnd: -107 },
+      { zStart: -135, zEnd: -147 },
+      { zStart: -170, zEnd: -182 },
     ],
     // Keep-out half-width around the center divider (rail half-width + soldier
     // radius + margin). The squad and its soldiers are clamped outside ±this

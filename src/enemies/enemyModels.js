@@ -118,6 +118,8 @@ const alienReady = new Promise((resolve) => {
             polygonOffset: true,
             polygonOffsetFactor: -2,
             polygonOffsetUnits: -2,
+            depthTest: true, // v1.9.13: occluded by head when turned away
+            side: THREE.FrontSide, // v1.9.13: no bleed-through from behind
           });
           // v1.4.2: far-tier halo glow — a plane sized from the eye band
           // bbox, baked into the far-tier batch frame exactly like eyeGeoFar.

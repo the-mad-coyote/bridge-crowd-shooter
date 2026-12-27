@@ -145,8 +145,16 @@ export class EnemyManager {
     // `startSafeRadius` (Z) of the player's start position.
     const safeRadius = cfg.startSafeRadius;
     const playerStartZ = SETTINGS.crowd.startZ;
-    for (const wave of this.waves) {
+    for (let wi = 0; wi < this.waves.length; wi++) {
+      const wave = this.waves[wi];
       const baseZ = wave.triggerZ - cfg.waveLead;
+      // v1.9.13: waves overlapping a divider spawn on ONE side only (never both).
+      let dividerSide = wave.dividerSide ?? 0;
+      if (!dividerSide) {
+        for (let r = 0; r < wave.rows; r++) {
+          if (this._inDividerSection(baseZ - r * f.rowSpacing)) { dividerSide = wi % 2 === 0 ? 1 : -1; break; }
+        }
+      }
       const waveEnemies = []; // this wave's formation slots (committed below)
       for (let r = 0; r < wave.rows; r++) {
         if (wave.gapEvery > 0 && r % wave.gapEvery === wave.gapEvery - 1) continue;
@@ -155,6 +163,7 @@ export class EnemyManager {
         const inDivider = this._inDividerSection(z);
         let colIdx = 0;
         for (let x = carpet.xMin; x <= carpet.xMax + 0.001; x += f.colSpacing, colIdx++) {
+          if (inDivider && dividerSide && Math.sign(x) !== dividerSide) continue;
           if (inDivider && Math.abs(x) < dividerKeepOut) continue;
           if (this._inLateralGap(x, wave.gapStyle)) continue;
           if (this._nearObstacle(x, z)) continue;

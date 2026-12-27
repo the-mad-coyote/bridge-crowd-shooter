@@ -56,7 +56,8 @@ export function makeEyeGlowMaterial() {
     opacity: SETTINGS.enemies.nightEyeGlowOpacity,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
-    side: THREE.DoubleSide,
+    depthTest: true, // v1.9.13: occluded by the head when turned away
+    side: THREE.FrontSide, // v1.9.13: never bleed through the back of the head
     toneMapped: false,
   });
 }
@@ -171,34 +172,43 @@ export function attachAlienEyes(body, eyeGeo, eyeMat, visible = true) {
     if (!headMesh && o.name === 'head-mesh') headMesh = o;
   });
   if (!headMesh) return null;
-  body.updateMatrixWorld(true);
-  const rel = new THREE.Matrix4()
-    .copy(body.matrixWorld)
-    .invert()
-    .multiply(headMesh.matrixWorld);
-  eyeMat.side = THREE.DoubleSide;
-  // v1.3.3: bind the overlay as a SkinnedMesh to the head mesh's skeleton so
-  // the glowing red eyes follow the head bone's idle sway with zero drift.
-  const eyes = headMesh.isSkinnedMesh
-    ? new THREE.SkinnedMesh(eyeGeo, eyeMat)
-    : new THREE.Mesh(eyeGeo, eyeMat);
+  // v1.9.13: parent eyes + glow directly to the head bone. eyeGeo is in
+  // head-mesh local space == head-bone space, so identity placement on the
+  // bone tracks head sway exactly; a child of a SkinnedMesh does NOT inherit
+  // skinning, which left the halo detached from the face. depthTest:true on
+  // both materials keeps them occluded by the head when turned away.
+  eyeMat.side = THREE.FrontSide;
+  eyeMat.depthTest = true;
+  let headBone = null;
   if (headMesh.isSkinnedMesh && headMesh.skeleton) {
-    eyes.bind(headMesh.skeleton, headMesh.bindMatrix);
+    headBone = headMesh.skeleton.bones.find((b) => b.name === 'head' || b.name === 'Head') || null;
   }
+  if (headBone) {
+    const eyes = new THREE.Mesh(eyeGeo, eyeMat);
+    eyes.name = 'alien-eyes';
+    eyes.visible = visible;
+    headBone.add(eyes);
+    const glow = new THREE.Mesh(getGlowGeometry(eyeGeo), getEyeGlowMaterial());
+    glow.name = 'alien-eyes-glow';
+    glow.visible = visible;
+    glow.frustumCulled = false;
+    headBone.add(glow);
+    return eyes;
+  }
+  // Fallback (no head bone): previous root-parented skinned overlay.
+  body.updateMatrixWorld(true);
+  const rel = new THREE.Matrix4().copy(body.matrixWorld).invert().multiply(headMesh.matrixWorld);
+  const eyes = headMesh.isSkinnedMesh ? new THREE.SkinnedMesh(eyeGeo, eyeMat) : new THREE.Mesh(eyeGeo, eyeMat);
+  if (headMesh.isSkinnedMesh && headMesh.skeleton) eyes.bind(headMesh.skeleton, headMesh.bindMatrix);
   eyes.name = 'alien-eyes';
   eyes.visible = visible;
   eyes.matrixAutoUpdate = false;
   eyes.matrix.copy(rel);
   body.add(eyes);
-
-  // v1.4.2: soft additive halo in front of the eye polygons. It rides as a
-  // child of the eye overlay, so the existing setNight() traverse over
-  // 'alien-eyes' toggles it together with the eyes.
   const glow = new THREE.Mesh(getGlowGeometry(eyeGeo), getEyeGlowMaterial());
   glow.name = 'alien-eyes-glow';
   glow.visible = visible;
   glow.frustumCulled = false;
   eyes.add(glow);
-
   return eyes;
 }

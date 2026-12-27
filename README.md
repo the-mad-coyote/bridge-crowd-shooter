@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.12 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.13 · Vite + vanilla ES modules + three.js
 
 Enemy state machine: enemies beyond 28 units ahead stand still facing +Z;
 within 28 units ahead on open bridge (no divider) they proactively converge

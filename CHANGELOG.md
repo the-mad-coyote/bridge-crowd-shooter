@@ -3,6 +3,11 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.13]
+- **Eye glow synced to head orientation:** near-tier red eyes and additive halo are now parented directly to the head bone (a child of a SkinnedMesh does not inherit skinning, which detached the halo), with `depthTest: true` and `FrontSide` materials so they never bleed through the head; far-tier `alienEyeInst`/`alienEyeGlowInst` share the exact `rotY` yaw local space of body/head.
+- **Stronger alien separation:** 3-iteration 2D separation (minDist 0.90, spatial hash rebuilt each pass) as the last movement step after all pursuit/charge movement, clamped inside rails and outside active dividers.
+- **Shorter single-sided dividers:** divider sections shortened from 19 to 12 units; waves overlapping a divider spawn on only one side (x < 0 or x > 0, never both).
+
 ## [1.9.12]
 - **Proactive head-on charge & divider-corner clearance:** alive enemies within 28 units ahead (`squad.center.z - 28 <= enemy.z < squad.center.z - 2.0`) on open bridge (no divider at enemy or squad) now steer laterally toward `squad.center.x` and charge forward (+Z, facing `atan2(dx, dz)`) head-on; enemies beyond 28 remain stationary at spawn. Opposite-lane enemies are treated as separated whenever `inDividerSection(enemy.z, 1.0)` or `inDividerSection(squad.center.z, 0.5)`, so they run cleanly past the divider corner before cutting across and the squad never stalls at the divider tip. 2-pass 2D separation (minDist 0.75) now covers all moving enemies.
 
