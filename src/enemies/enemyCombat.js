@@ -161,11 +161,15 @@ export const combatMethods = {
   },
 
   /** v1.9.0: true if any alive enemy is at/past the front line (squadZ - frontOffset). */
-  hasFrontLineEnemy(squadZ) {
+  hasFrontLineEnemy(squadZ, squadX = 0) {
     const [lo, hi] = this.getActiveEnemyRange(squadZ, SETTINGS.enemies.holdTheLine.frontOffset, 25);
     for (let i = lo; i < hi; i++) {
       const e = this.enemies[i];
-      if (e.alive && e.z >= squadZ - SETTINGS.enemies.holdTheLine.frontOffset) return true;
+      if (!e.alive || e.z < squadZ - SETTINGS.enemies.holdTheLine.frontOffset) continue;
+      // v1.9.8: ignore stragglers separated from the squad by a center divider
+      // wall — the squad keeps marching instead of stalling beside the wall.
+      if (inDividerSection(e.z) && inDividerSection(squadZ) && Math.sign(e.x) !== Math.sign(squadX)) continue;
+      return true;
     }
     return false;
   },
@@ -297,6 +301,16 @@ export const combatMethods = {
       if (ai < aHi && e._debug) continue;
       if (!e.alive) continue;
       if (Math.abs(e.z - crowdCenter.z) >= cfg.activeRange) continue;
+      // v1.9.8: divider-separated straggler — pursue forward (-Z) along its
+      // own lane, clamped away from x = 0, until the divider ends; then the
+      // normal charge below steers it laterally across the open bridge.
+      const separated = !e.elite && inDividerSection(e.z) && inDividerSection(crowdCenter.z)
+        && Math.sign(e.x) !== Math.sign(crowdCenter.x);
+      if (separated) {
+        e._charging = true; // running animation (see enemyAliens._setAlienLocomotion)
+        e.z -= SETTINGS.enemies.holdTheLine.chargeSpeed * dt;
+        e.x = e.x < 0 ? Math.min(e.x, -0.45) : Math.max(e.x, 0.45);
+      } else {
       // v1.9.0: within chargeRange behind the front line, charge the squad
       // center (facing it); contact resolves via the clash below.
       e._charging = !e.elite && e.z >= crowdCenter.z - SETTINGS.enemies.holdTheLine.chargeRange;
@@ -316,6 +330,7 @@ export const combatMethods = {
         }
         e.z = nextZ;
       }
+      } // end v1.9.8 separated / normal-charge branch
       const dx = crowdCenter.x - e.x;
       const dz = crowdCenter.z - e.z;
       const d = Math.hypot(dx, dz) || 0.0001;

@@ -3,6 +3,9 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.8]
+- **Divider-separated pursuit & post-divider ambush:** hold-the-line ignores enemies separated from the squad by a center divider wall (both in a divider section, opposite sides of x = 0), so the squad no longer stalls beside a wall. A separated straggler instead runs forward (-Z) along its own lane, clamped away from x = 0, playing its running animation; once it clears the divider end it steers laterally across the open bridge toward the squad center to attack.
+
 ## [1.9.7]
 - **Point-blank squad friendly-fire:** barrel explosions now only damage player soldiers within `squadDangerRadius` 2.2 units of the barrel center (or direct contact); the large 9-unit 5× `blastRadius` / 25 damage is retained for enemies and the boss, so shooting barrels from a safe distance wipes alien clusters without killing the squad.
 

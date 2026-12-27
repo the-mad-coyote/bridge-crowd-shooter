@@ -1,6 +1,10 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.7 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.8 · Vite + vanilla ES modules + three.js
+
+Enemies separated from the squad by a center divider wall no longer stall
+the squad: they pursue forward along their own lane (clamped from x = 0)
+until the divider ends, then steer across the open bridge to ambush the squad.
 
 Barrel explosions keep their large 9-unit 5× blast against enemies/boss, but
 friendly-fire is point-blank only: soldiers beyond 2.2 units from a detonated
