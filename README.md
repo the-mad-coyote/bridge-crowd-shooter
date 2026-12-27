@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.0 · Vite + vanilla ES modules + three.js
+**Version:** v1.9.1 · Vite + vanilla ES modules + three.js
 
 Hold-the-Line: the squad halts on front-line enemies while near enemies charge
 in; slower march, half-length bridge, and fairer early-bridge spawns.

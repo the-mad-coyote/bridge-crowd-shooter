@@ -289,6 +289,9 @@ export class Crowd {
     }
   }
 
+  /** v1.9.1: remove up to n soldiers (barrel contact detonation). */
+  remove(n) { this.setCount(this.soldiers.length - Math.max(0, Math.round(n))); }
+
   addSoldiers(n) {
     this.setCount(this.soldiers.length + n);
   }

@@ -36,6 +36,7 @@ export class NightSky {
       fog: false,
     });
     this.moon = new THREE.Sprite(moonMat);
+    this.moon.frustumCulled = false; // v1.9.1: camera-anchored sky object
     this.moon.scale.setScalar(26);
     this.moon.position.set(-120, 34, -330); // low, offset left of the bridge
     this.group.add(this.moon);
@@ -50,6 +51,7 @@ export class NightSky {
       fog: false,
     });
     this.halo = new THREE.Sprite(haloMat);
+    this.halo.frustumCulled = false;
     this.halo.scale.setScalar(70);
     this.halo.position.copy(this.moon.position);
     this.group.add(this.halo);
@@ -94,7 +96,10 @@ export class NightSky {
   update(elapsed, camera) {
     if (!this.group.visible) return;
     this.stars.position.set(camera.position.x, 0, camera.position.z);
-    this.moon.position.z = camera.position.z - 330;
+    // v1.9.1: anchor X and Z to the camera every frame (infinite-skybox style,
+    // 330 ahead — well within camera.far) so lateral steering never pushes
+    // the Moon off the left/right edge of the horizon.
+    this.moon.position.set(camera.position.x - 120, 34, camera.position.z - 330);
     this.halo.position.copy(this.moon.position);
     this.halo.material.opacity = 0.42 + 0.1 * Math.sin(elapsed * 1.3);
   }

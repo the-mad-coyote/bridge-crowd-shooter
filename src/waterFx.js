@@ -143,6 +143,13 @@ void main() {
   float sunSpec = pow(max(dot(N, normalize(sunDir + V)), 0.0), 120.0);
   col += uSunGlint * sunSpec * (0.7 + 0.5 * sparkle) * (1.0 - uNight);
   col += uSunGlint * sparkle * 0.22 * smoothstep(0.55, 0.95, rip01) * (1.0 - uNight);
+  // v1.9.1: shimmering golden-white sun reflection path (mirror of the
+  // moonlight path below): align toward the sun's XZ, break it with ripples.
+  vec2 toSun = normalize(sunDir.xz + vec2(1e-4));
+  vec2 fromCamSun = normalize(vWorldPos.xz - cameraPosition.xz + vec2(1e-4));
+  float sunAlign = pow(max(dot(fromCamSun, toSun), 0.0), 8.0);
+  float sunShimmer = smoothstep(0.35, 0.9, rip01) * (0.6 + 0.4 * sin(uTime * 2.2 + rip * 6.0));
+  col += uSunGlint * sunAlign * sunShimmer * 0.45 * (1.0 - uNight);
 
   // --- Night: gentle broken silver-blue moonlight glints along the path -----
   vec3 moonDir = normalize(uMoonDir);
@@ -183,7 +190,7 @@ export function makeWaterUniforms(bridgeHalfWidth) {
       uDayDeep: { value: new THREE.Color(0x1a8fb8) },
       uDayShallow: { value: new THREE.Color(0x29b6d8) },
       uNightDeep: { value: new THREE.Color(0x061024) },
-      uSunDir: { value: new THREE.Vector3(20, 35, 15).normalize() },
+      uSunDir: { value: new THREE.Vector3(-0.24, 0.13, -1).normalize() }, // v1.9.1: ahead-left, matches DaySky disc
       uMoonDir: { value: new THREE.Vector3(-0.35, 0.16, -1).normalize() },
       uSunGlint: { value: new THREE.Color(0xfff3c4) },
       uMoonGlint: { value: new THREE.Color(0xbcd4ff) },

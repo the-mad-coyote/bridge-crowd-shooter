@@ -4,6 +4,7 @@ import { THEME_PRESETS } from './theme.js';
 import { makePlankTexture, makeSkyTexture } from './utils.js';
 import { makeWaterMaterial, makeWaterUniforms } from './waterFx.js';
 import { NightSky } from './nightSky.js';
+import { DaySky } from './daySky.js';
 
 /**
  * The bridge: wooden deck segments, side railings, center divider railings on
@@ -26,6 +27,7 @@ export class Bridge {
     this._buildDividers();
     this._buildWater();
     this.nightSky = new NightSky(scene);
+    this.daySky = new DaySky(scene); // v1.9.1: daytime sun disc
   }
 
   _buildSky() {
@@ -52,6 +54,7 @@ export class Bridge {
     }
     this._waterUniforms.uNight.value = preset.water.night ? 1 : 0;
     this.nightSky.setVisible(Boolean(preset.water.night));
+    this.daySky.setVisible(!preset.water.night); // v1.9.1: sun only in day mode
   }
 
   _buildDeck() {
@@ -156,7 +159,7 @@ export class Bridge {
   update(elapsed, followZ = 0, camera = null) {
     this.water.position.z = followZ;
     this._waterUniforms.uTime.value = elapsed;
-    if (camera) this.nightSky.update(elapsed, camera);
+    if (camera) { this.nightSky.update(elapsed, camera); this.daySky.update(elapsed, camera); }
   }
 
   /** Remove the bridge from the scene and free its GPU resources. */

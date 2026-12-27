@@ -3,6 +3,10 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.9.1]
+- **Sky anchor:** Moon follows camera X and Z every frame (frustumCulled=false); new DaySky sun disc/halo in day mode with a shimmering golden-white sun reflection path on the water.
+- **Barrel contact:** intact barrels detonate on squad contact (explosion FX, camera shake, playExplosion(0), -2 soldiers, game over at 0).
+
 ## [1.9.0]
 - **Hold-the-Line cleanup:** squad halts while a front-line enemy remains
   within `holdTheLine.frontOffset` (steering/auto-fire continue); enemies

@@ -61,6 +61,7 @@ export class BarrelManager {
     this.barrels = [];
     this.pickups = [];
     this.onBarrelDestroyed = null; // set by main.js (scoring)
+    this.onContactExplosion = null; // v1.9.1: set by main.js (camera shake)
 
     const cfg = SETTINGS.barrels;
     this.barrelGeo = new THREE.CylinderGeometry(cfg.radius, cfg.radius * 1.08, cfg.height, 14);
@@ -129,6 +130,19 @@ export class BarrelManager {
     this._spawnPickup(b.mesh.position.x, b.mesh.position.z);
   }
 
+  /** v1.9.1: squad contact — detonate immediately, no pickup/score, -2 soldiers. */
+  _detonateOnContact(b) {
+    b.alive = false;
+    playExplosion(0);
+    if (this.onContactExplosion) this.onContactExplosion();
+    this.effects.burst(b.mesh.position, 0xff8844, 14, 1.0);
+    this.group.remove(b.mesh);
+    this.group.remove(b.hp.sprite);
+    b.hp.sprite.material.map.dispose();
+    b.hp.sprite.material.dispose();
+    if (this.crowd) this.crowd.remove(2);
+  }
+
   _spawnPickup(x, z) {
     const type = Math.random() < 0.5 ? 'fireRate' : 'spread';
     const mat = new THREE.MeshStandardMaterial({
@@ -193,6 +207,11 @@ export class BarrelManager {
     const fogFar = SETTINGS.sky.fogFar;
     for (const b of this.barrels) {
       if (!b.alive) continue;
+      // v1.9.1: intact barrel reaching the squad detonates on contact.
+      const cdx = crowdCenter.x - b.mesh.position.x;
+      const cdz = crowdCenter.z - b.mesh.position.z;
+      const contactR = SETTINGS.barrels.radius + 1.2;
+      if (cdx * cdx + cdz * cdz < contactR * contactR) { this._detonateOnContact(b); continue; }
       const vis = b.mesh.position.z >= crowdCenter.z - fogFar;
       b.mesh.visible = vis;
       b.hp.sprite.visible = vis;

@@ -6,6 +6,8 @@
 
 Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run dev`
 
+> **v1.9.1:** Moon/Sun camera-anchored (X+Z, frustumCulled=false); DaySky sun disc + water sun reflection path; barrel contact detonation (-2, shake, playExplosion(0)).
+>
 > **v1.9.0:** Hold-the-Line — squad halts on front-line enemies
 > (`hasFrontLineEnemy`/`Crowd.holdLine`); near enemies charge at
 > `holdTheLine.chargeSpeed` with walk animation + pool priority; crowd 25%

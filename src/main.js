@@ -90,6 +90,8 @@ projectiles.onHit = (pos) => barrels.hitTest(pos) || enemies.hitTest(pos);
 // Score awards (values in SETTINGS.score)
 enemies.onEnemyKilled = () => { score += SETTINGS.score.enemyKill; };
 barrels.onBarrelDestroyed = () => { score += SETTINGS.score.barrel; };
+let cameraShake = 0; // v1.9.1: barrel contact detonation
+barrels.onContactExplosion = () => { cameraShake = 0.4; };
 
 // --- HUD -------------------------------------------------------------------------
 const squadCountEl = document.getElementById('squad-count');
@@ -449,6 +451,11 @@ function frame() {
     camera.position.x += (crowd.center.x * 0.85 - camera.position.x) * follow;
     camera.position.y = cam.height;
     camera.position.z = crowd.center.z + cam.distance;
+    if (cameraShake > 0) { // v1.9.1: decaying contact-explosion shake
+      camera.position.x += (Math.random() - 0.5) * cameraShake;
+      camera.position.y += (Math.random() - 0.5) * cameraShake * 0.6;
+      cameraShake = Math.max(0, cameraShake - dt * 1.2);
+    }
     camera.lookAt(crowd.center.x, 1.2, crowd.center.z - cam.lookAhead);
   }
 
