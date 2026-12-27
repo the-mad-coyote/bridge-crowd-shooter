@@ -3,6 +3,12 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.7.3]
+- **Fix:** scaled water wave frequencies by 2.2x (0.21/0.33/0.55/0.90 →
+  0.462/0.726/1.21/1.98) in the vertex displacement, analytic normals and
+  fragment ripple field for a medium coastal swell instead of broad waves,
+  and softened crest highlight contrast in both day and night modes.
+
 ## [1.7.2]
 - **Fix:** replaced the parallel "plastic" water stripes (`sin(z)` bands at
   night, near-invisible by day) with organic multi-directional ripples — the

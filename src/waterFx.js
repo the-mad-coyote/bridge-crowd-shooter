@@ -45,23 +45,23 @@ ${OCTaves}
 // Four intersecting diagonal sine octaves -> organic animated swell.
 float waveHeight(vec2 p) {
   float t = uTime * uSpeed;
-  return sin(dot(p, DIR_A) * 0.21 + t * 1.1) * uAmp
-       + sin(dot(p, DIR_B) * 0.33 - t * 0.9) * uAmp * 0.6
-       + sin(dot(p, DIR_C) * 0.55 + t * 1.6) * uAmp * 0.35
-       + sin(dot(p, DIR_D) * 0.90 - t * 2.1) * uAmp * 0.18;
+  return sin(dot(p, DIR_A) * 0.462 + t * 1.1) * uAmp
+       + sin(dot(p, DIR_B) * 0.726 - t * 0.9) * uAmp * 0.6
+       + sin(dot(p, DIR_C) * 1.21 + t * 1.6) * uAmp * 0.35
+       + sin(dot(p, DIR_D) * 1.98 - t * 2.1) * uAmp * 0.18;
 }
 
 // Analytic gradient of waveHeight -> cheap per-vertex swell normal.
 vec3 waveNormal(vec2 p) {
   float t = uTime * uSpeed;
-  float dx = cos(dot(p, DIR_A) * 0.21 + t * 1.1) * 0.21 * uAmp
-           + cos(dot(p, DIR_B) * 0.33 - t * 0.9) * 0.33 * uAmp * 0.6
-           + cos(dot(p, DIR_C) * 0.55 + t * 1.6) * 0.55 * uAmp * 0.35
-           + cos(dot(p, DIR_D) * 0.90 - t * 2.1) * 0.90 * uAmp * 0.18;
-  float dz = cos(dot(p, DIR_A) * 0.21 + t * 1.1) * 0.34 * uAmp
-           + cos(dot(p, DIR_B) * 0.33 - t * 0.9) * 0.78 * uAmp * 0.6
-           - cos(dot(p, DIR_C) * 0.55 + t * 1.6) * 0.96 * uAmp * 0.35
-           + cos(dot(p, DIR_D) * 0.90 - t * 2.1) * 0.71 * uAmp * 0.18;
+  float dx = cos(dot(p, DIR_A) * 0.462 + t * 1.1) * 0.462 * uAmp
+           + cos(dot(p, DIR_B) * 0.726 - t * 0.9) * 0.726 * uAmp * 0.6
+           + cos(dot(p, DIR_C) * 1.21 + t * 1.6) * 1.21 * uAmp * 0.35
+           + cos(dot(p, DIR_D) * 1.98 - t * 2.1) * 1.98 * uAmp * 0.18;
+  float dz = cos(dot(p, DIR_A) * 0.462 + t * 1.1) * 0.34 * uAmp
+           + cos(dot(p, DIR_B) * 0.726 - t * 0.9) * 0.78 * uAmp * 0.6
+           - cos(dot(p, DIR_C) * 1.21 + t * 1.6) * 0.96 * uAmp * 0.35
+           + cos(dot(p, DIR_D) * 1.98 - t * 2.1) * 0.71 * uAmp * 0.18;
   return normalize(vec3(-dx * 6.0, 1.0, -dz * 6.0));
 }
 
@@ -103,10 +103,10 @@ float hash21(vec2 p) {
 // the vertex grid is coarse. Breaks up any parallel-band artifact.
 float ripple(vec2 p) {
   float t = uTime * uSpeed;
-  return sin(dot(p, DIR_A) * 0.21 + t * 1.1) * 0.45
-       + sin(dot(p, DIR_B) * 0.33 - t * 0.9) * 0.27
-       + sin(dot(p, DIR_C) * 0.55 + t * 1.6) * 0.16
-       + sin(dot(p, DIR_D) * 0.90 - t * 2.1) * 0.09;
+  return sin(dot(p, DIR_A) * 0.462 + t * 1.1) * 0.45
+       + sin(dot(p, DIR_B) * 0.726 - t * 0.9) * 0.27
+       + sin(dot(p, DIR_C) * 1.21 + t * 1.6) * 0.16
+       + sin(dot(p, DIR_D) * 1.98 - t * 2.1) * 0.09;
 }
 
 void main() {
@@ -118,10 +118,10 @@ void main() {
 
   // --- Base color: turquoise day ocean vs midnight-navy night water --------
   // Day: rich cerulean troughs (rip low) against brighter sunlit crests.
-  vec3 dayBase = mix(uDayDeep, uDayShallow, rip01 * 0.75 + 0.1);
-  dayBase += vec3(0.10, 0.14, 0.15) * smoothstep(0.72, 1.0, rip01); // sunlit crest lift
+  vec3 dayBase = mix(uDayDeep, uDayShallow, rip01 * 0.55 + 0.1);
+  dayBase += vec3(0.06, 0.09, 0.10) * smoothstep(0.72, 1.0, rip01); // sunlit crest lift
   // Night: soft dark-navy ripples - subtle brightness modulation only.
-  vec3 nightBase = uNightDeep * (0.82 + 0.36 * rip01);
+  vec3 nightBase = uNightDeep * (0.86 + 0.28 * rip01);
   vec3 col = mix(dayBase, nightBase, uNight);
 
   // Turquoise shallows hugging the bridge sides (day only).
@@ -142,8 +142,8 @@ void main() {
   float sparkle = step(0.8, tw) * (0.5 + 0.5 * sin(uTime * 6.0 + tw * 40.0));
   vec3 sunDir = normalize(uSunDir);
   float sunSpec = pow(max(dot(N, normalize(sunDir + V)), 0.0), 120.0);
-  col += uSunGlint * sunSpec * (0.9 + 0.8 * sparkle) * (1.0 - uNight);
-  col += uSunGlint * sparkle * 0.35 * smoothstep(0.55, 0.95, rip01) * (1.0 - uNight);
+  col += uSunGlint * sunSpec * (0.7 + 0.5 * sparkle) * (1.0 - uNight);
+  col += uSunGlint * sparkle * 0.22 * smoothstep(0.55, 0.95, rip01) * (1.0 - uNight);
 
   // --- Night: gentle broken silver-blue moonlight glints along the path -----
   vec3 moonDir = normalize(uMoonDir);
@@ -154,7 +154,7 @@ void main() {
   // parallel stripes along the Moon's path.
   float shimmer = smoothstep(0.35, 0.9, rip01) * (0.6 + 0.4 * sin(uTime * 2.2 + rip * 6.0));
   float moonSpec = pow(max(dot(N, normalize(moonDir + V)), 0.0), 90.0);
-  col += uMoonGlint * (align * shimmer * 0.4 + moonSpec * 0.45 * (0.5 + 0.5 * rip01)) * uNight;
+  col += uMoonGlint * (align * shimmer * 0.32 + moonSpec * 0.36 * (0.5 + 0.5 * rip01)) * uNight;
 
   // --- Night: subtle crimson glint near the bridge (horde eyes) -------------
   float nearBridge = smoothstep(uBridgeHalf + 14.0, uBridgeHalf + 2.0, edge);
