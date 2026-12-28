@@ -3,6 +3,10 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.11.3]
+- **God Mode preserves physical clash:** `godMode` only blocks player casualties (`loseSoldier`/`blastKill`/`remove`); contact push-out, `clashDrag`, and forward/lateral viscous slowdown run identically, and contacting enemies are no longer removed on melee in godMode so viscosity stays testable.
+- **Super Soldiers collide physically:** elites now participate in `_resolveCrowdClash` with a 1.45-unit contact radius, heavy resistance (30% push-out) and 3.5x `clashDrag` weight, so the squad visibly rubs and slows against them.
+
 ## [1.11.2]
 - **Dev God Mode (`0` in dev mode):** squad invulnerable to melee contact, barrel explosions, and boss hits (`Crowd.godMode` guards `loseSoldier`/`blastKill`/`remove`); `GOD` HUD badge while active; cleared on fresh run or leaving dev mode.
 - **Randomized Super Soldier spawn (`1` in dev mode):** `x` randomized across the playable bridge width between rails, `z` randomized 12–34 units ahead of the squad (also used by the `+Super` touch badge).

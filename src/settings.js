@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.11.2';
+export const GAME_VERSION = '1.11.3';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -94,7 +94,7 @@ export const SETTINGS = {
     // v1.11.1: viscous crowd-vs-horde clash. clashDrag 0..maxDrag (smoothed
     // from distinct contacting aliens) scales forward speed to forwardMin
     // (18%) and lateral steering to lateralMin (25%) of normal in dense contact.
-    clash: { contactRadius: 0.85, maxDrag: 0.85, forwardMin: 0.18, lateralMin: 0.25, perContact: 0.1, smoothRate: 6 },
+    clash: { contactRadius: 0.85, maxDrag: 0.85, forwardMin: 0.18, lateralMin: 0.25, perContact: 0.1, smoothRate: 6, eliteContactRadius: 1.45, elitePushFactor: 0.3, eliteDragWeight: 3.5 },
     // Animated 3D soldier model (character-soldier.glb) + rifle
     // (weapon-shooter.glb), loaded once at startup. Every soldier is a
     // SkeletonUtils.clone with its own AnimationMixer: the walk clip (arm

@@ -345,25 +345,29 @@ export const combatMethods = {
     const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 6, 6);
     const railX = SETTINGS.bridge.width / 2 - SETTINGS.bridge.railInnerX - SETTINGS.crowd.soldierRadius;
     let contacts = 0;
+    // v1.11.3: godMode never bypasses this — physical push-out / clashDrag
+    // run identically; only casualty removal (loseSoldier) is guarded.
     const check = (e) => {
-      if (!e.alive || e.elite) return;
+      if (!e.alive) return;
+      const radius = e.elite ? (cc.eliteContactRadius ?? 1.45) : cc.contactRadius;
+      const pushFactor = e.elite ? (cc.elitePushFactor ?? 0.3) : 1; // elites barely budge
       let hit = false;
       for (const s of soldiers) {
         let dx = e.x - s.position.x, dz = e.z - s.position.z;
         const d2 = dx * dx + dz * dz;
-        if (d2 >= cc.contactRadius * cc.contactRadius) continue;
+        if (d2 >= radius * radius) continue;
         hit = true;
         if (d2 < 1e-6) { dx = e.x - crowdCenter.x || 1; dz = e.z - crowdCenter.z - 1; }
         const d = Math.hypot(dx, dz) || 1;
         // Wedge: outward from soldier + forward (-Z) away from formation.
         let px = dx / d, pz = dz / d - 0.35;
         const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
-        e.x += px * (cc.contactRadius - d); e.z += pz * (cc.contactRadius - d);
+        e.x += px * (radius - d) * pushFactor; e.z += pz * (radius - d) * pushFactor;
         e.x = Math.min(railX, Math.max(-railX, e.x));
         if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -SETTINGS.bridge.dividerHalfWidth) : Math.max(e.x, SETTINGS.bridge.dividerHalfWidth);
         this._writeEnemyMatrix(e);
       }
-      if (hit) contacts++;
+      if (hit) contacts += e.elite ? (cc.eliteDragWeight ?? 3.5) : 1;
     };
     for (let i = lo; i < hi; i++) check(this.enemies[i]);
     for (const e of this._debugElites) check(e);
@@ -452,7 +456,10 @@ export const combatMethods = {
         // `soldiers.length === 0` check). The elite itself is only removed by
         // bullets, never by contact.
         this._updateEliteSwing(e, d, dt);
-      } else if (this._nearestSoldierDist(e) < (cfg.meleeRadius ?? 1.05)) {
+      } else if (!this.crowd.godMode && this._nearestSoldierDist(e) < (cfg.meleeRadius ?? 1.05)) {
+        // v1.11.3: godMode only blocks casualties — in godMode the enemy
+        // survives contact so _resolveCrowdClash push-out / clashDrag
+        // keep acting on it exactly as in normal play.
         // v1.11.1: melee from nearest soldier (1.05 > 0.85 push-out), not center.
         playEnemyDie(Math.abs(e.z - crowdCenter.z)); // v1.6.2: clash death cry
         this.effects.burst(_enemyPos.set(e.x, 0.8, e.z), 0xff6655, 6, 0.55);

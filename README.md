@@ -1,6 +1,6 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.11.2 · Vite + vanilla ES modules + three.js
+**Version:** v1.11.3 · Vite + vanilla ES modules + three.js
 
 ## Overview / Gameplay Features
 
