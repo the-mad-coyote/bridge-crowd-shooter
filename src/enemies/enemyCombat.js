@@ -175,10 +175,12 @@ export const combatMethods = {
     return false;
   },
 
-  /** v1.10.0: alive enemies (incl. debug elites + boss) for perimeter targeting. */
+  /** v1.10.0: alive enemies (incl. debug elites + boss) for perimeter targeting.
+   *  v1.10.1: exclude trailing enemies past squad.z + 14 (off-screen) so the
+   *  outer ring stops targeting them. */
   getPerimeterTargets() {
     const out = [];
-    for (const e of this.enemies) if (e.alive) out.push(e);
+    for (const e of this.enemies) if (e.alive && !(this._squadZ !== undefined && e.z > this._squadZ + 14)) out.push(e);
     for (const e of this._debugElites) if (e.alive && !out.includes(e)) out.push(e);
     if (this.boss?.alive) out.push({ x: this.boss.mesh.position.x, z: this.boss.mesh.position.z });
     return out;
@@ -366,9 +368,10 @@ export const combatMethods = {
       if (e.elite) {
         e._charging = false;
         e.rotY = Math.atan2(dx, dz); // elite faces squad
-      } else if (e.z >= crowdCenter.z - 28) {
-        // v1.10.0: within 28 ahead or beside/behind — pursue squad center at
-        // chargeSpeed (squad never halts). Divider sections clamp x to own lane.
+      } else if (e.z >= crowdCenter.z - 28 && e.z <= crowdCenter.z + 14 && !(Math.sign(e.x) !== Math.sign(crowdCenter.x) && (inDividerSection(e.z, 1.0) || inDividerSection(crowdCenter.z, 0.5)))) {
+        // v1.10.1: engagement band [squad.z - 28, squad.z + 14], not divider-
+        // separated — always steer/advance toward squad center at chargeSpeed
+        // (0.85x squad speed) until melee contact; no dead-zone stall.
         e._charging = true;
         const step = Math.min(d, SETTINGS.enemies.holdTheLine.chargeSpeed * dt);
         e.x += (dx / d) * step;
@@ -378,6 +381,7 @@ export const combatMethods = {
       } else {
         e._charging = false;
         e.rotY = 0;
+        if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
       }
       this._writeEnemyMatrix(e);
 

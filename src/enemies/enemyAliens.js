@@ -129,10 +129,10 @@ export const alienMethods = {
     this.alienHeadInst.setMatrixAt(e.index, _mat4);
     // v1.9.17: skip eye/glow matrices when turned away (back-of-head bleed + fillrate).
     const facingCamera = Math.cos(e.yaw ?? yaw) > 0.28;
-    if (facingCamera) {
+    if (facingCamera && this._eyesNight) { // v1.10.1: red eyes + glow night-only
       const ei = eyeIndex ?? e.index;
       if (this.alienEyeInst) this.alienEyeInst.setMatrixAt(ei, _mat4);
-      if (this.alienEyeGlowInst && this._eyesNight) this.alienEyeGlowInst.setMatrixAt(ei, _mat4);
+      if (this.alienEyeGlowInst) this.alienEyeGlowInst.setMatrixAt(ei, _mat4);
     }
     this._matrixDirty = true;
   },
@@ -191,7 +191,7 @@ export const alienMethods = {
       if (!e.alive || e._pooled || e._debug || e._eliteShown) continue;
       if (e.z < zMin || e.z > zMax) continue;
       e.index = idx++;
-      const facingCamera = Math.cos(e.yaw ?? e.rotY ?? 0) > 0.28;
+      const facingCamera = Math.cos(e.yaw ?? e.rotY ?? 0) > 0.28 && this._eyesNight; // v1.10.1: night-only eye slots
       this._writeAlienMatrix(e, facingCamera ? eyeCount++ : undefined);
     }
     const glowCount = this._eyesNight ? eyeCount : 0;
@@ -360,7 +360,7 @@ export const alienMethods = {
       // v1.9.17: hide eyes/glow when turned away (positions untouched).
       const facingCamera = Math.cos(e.yaw ?? e.rotY ?? 0) > 0.28;
       slot.body.traverse((obj) => {
-        if (obj.name === 'alien-eyes') obj.visible = facingCamera;
+        if (obj.name === 'alien-eyes') obj.visible = this._eyesNight && facingCamera; // v1.10.1: night-only
         else if (obj.name === 'alien-eyes-glow') obj.visible = this._eyesNight && facingCamera;
       });
     }

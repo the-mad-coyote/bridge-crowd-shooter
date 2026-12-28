@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.10.0';
+export const GAME_VERSION = '1.10.1';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -193,7 +193,7 @@ export const SETTINGS = {
     // v1.9.0 Hold-the-Line: halt forward march when any alive enemy reaches
     // the front line; enemies within chargeRange of the front line charge the
     // squad center instead of standing still.
-    holdTheLine: { frontOffset: 1.5, chargeRange: 6, chargeSpeed: 3.4 },
+    holdTheLine: { frontOffset: 1.5, chargeRange: 6, chargeSpeed: 2.448 }, // v1.10.1: 0.85x crowd.speed (2.88)
     // v1.9.0 fair early spawns: first-quarter density ramps from minFactor
     // to 1.0; left-flank (x<0) spawns in the first quarter are thinned to
     // leftFactor (ramping to 1.0 by the quarter mark).

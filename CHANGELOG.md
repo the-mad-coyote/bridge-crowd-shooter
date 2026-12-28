@@ -3,6 +3,11 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.10.1]
+- **Fix near-squad enemy walk freeze:** enemies in the engagement band `squad.z - 28 <= z <= squad.z + 14` that are not divider-separated now always steer and advance toward the squad center (`_charging = true`, walk/sprint clip) until melee contact — no dead-zone stalls.
+- **Red eyes strictly night-only:** far-tier `alienEyeInst`/`alienEyeGlowInst` matrices and near-pool `alien-eyes` overlays are now gated by `isNight && facingCamera`, so daytime aliens show only natural model eyes.
+- **Pursuit capped at 0.85x squad speed, off-screen pursuit stopped:** `holdTheLine.chargeSpeed` 3.4 → 2.448 (0.85 × 2.88); pursuit and perimeter targeting stop once a trailing enemy passes `squad.z + 14`.
+
 ## [1.10.0]
 - **Continuous forward march:** removed hold-the-line halt — squad always marches along -Z; enemies with `z >= squad.center.z - 28` pursue/converge on the squad center (divider-clamped, 2D separation), dealing 1-for-1 contact attrition.
 - **360° perimeter targeting & tiered damage:** outer ring (`hypot(slot) >= formationRadius * 0.62`, or all when count ≤ 6) scans enemies within 24 units in all directions, distributes across distinct targets, smoothly rotates yaw toward the target and fires from the rifle muzzle along the exact aim vector at 1.45× damage; inner core keeps yaw π / -Z fire at 0.55×.

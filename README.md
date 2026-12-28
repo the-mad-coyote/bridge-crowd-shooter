@@ -1,6 +1,12 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.10.0 · Vite + vanilla ES modules + three.js
+**Version:** v1.10.1 · Vite + vanilla ES modules + three.js
+
+v1.10.1: enemies in the engagement band (squad.z − 28 to squad.z + 14, not
+divider-separated) always walk/advance toward the squad until melee contact;
+red eye overlays and halos are night-only (`isNight && facingCamera`); pursuit
+runs at 0.85× squad speed (2.448) and stops past squad.z + 14, as does
+perimeter targeting of trailing enemies.
 
 v1.10.0: squad marches continuously forward (no hold-the-line halt); outer-ring
 soldiers (formation radius ≥ 62%, or all when ≤6) scan 360° within 24 units,
