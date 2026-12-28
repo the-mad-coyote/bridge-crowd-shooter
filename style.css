@@ -340,6 +340,20 @@ body {
   display: none;
 }
 
+#god-indicator {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #0b1c2c;
+  background: #ffd23f;
+  padding: 4px 14px;
+  border-radius: 999px;
+}
+
+#god-indicator.hidden {
+  display: none;
+}
+
 /* v1.5.0: touch-tappable HUD targets. #hud is pointer-events:none, so the
    tappable children opt back in: STAGE pauses, SCORE/SQUAD toggle the FPS +
    Calls/Tris readout, the version label toggles dev mode and the +Super

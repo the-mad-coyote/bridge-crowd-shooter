@@ -109,6 +109,7 @@ const overlayBtn2El = document.getElementById('overlay-btn-2');
 const versionLabelEl = document.getElementById('version-label');
 const fpsEl = document.getElementById('fps-counter');
 const debugEl = document.getElementById('debug-indicator');
+const godEl = document.getElementById('god-indicator'); // v1.11.2: God Mode badge
 const debugSuperEl = document.getElementById('debug-super'); // v1.5.0: +Super tap badge
 
 // --- Theme (day / night / system) --------------------------------------------------
@@ -172,7 +173,7 @@ versionLabelEl.textContent = `v${GAME_VERSION}`;
 
 let state = 'start'; // 'start' | 'playing' | 'victory' | 'gameover'
 let paused = false; // P-key pause toggle (only meaningful while playing)
-let debugMode = false; // G-key developer debug mode (0 = spawn Super Soldier)
+let debugMode = false; // G-key developer debug mode (0 = God Mode, 1 = Super Soldier)
 let score = 0; // HUD score counter; zeroed by startStage(1, false)
 const pauseOverlayEl = document.getElementById('pause-overlay');
 
@@ -239,6 +240,7 @@ function startStage(stage, keepCrowd) {
   if (!keepCrowd) {
     score = 0;
     crowd.reset();
+    godEl.classList.add('hidden'); // v1.11.2: reset() clears God Mode
   }
 
   // Hold the squad just in front of the boss so they fight instead of
@@ -322,6 +324,21 @@ function toggleDebug() {
   debugMode = !debugMode;
   debugEl.classList.toggle('hidden', !debugMode);
   debugSuperEl.classList.toggle('hidden', !debugMode);
+  if (!debugMode) { crowd.godMode = false; godEl.classList.add('hidden'); } // leaving dev mode drops God Mode
+}
+
+function toggleGodMode() {
+  // v1.11.2: squad invulnerability — Crowd guards loseSoldier/blastKill/remove
+  crowd.godMode = !crowd.godMode;
+  godEl.classList.toggle('hidden', !crowd.godMode);
+}
+
+function spawnRandomDebugElite() {
+  // v1.11.2: random bridge x (between rails) and z 12–34 ahead of the squad
+  const rail = SETTINGS.bridge.width / 2 - SETTINGS.bridge.railInnerX - SETTINGS.crowd.soldierRadius;
+  const x = (Math.random() * 2 - 1) * rail;
+  const z = crowd.center.z - (12 + Math.random() * 22);
+  enemies.spawnDebugElite(x, z);
 }
 
 window.addEventListener('keydown', (e) => {
@@ -340,10 +357,11 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyM') {
     flipMute(); // v1.6.0: mute / unmute toggle
   } else if (debugMode && e.code === 'Digit0') {
-    // Spawn a Super Soldier right in front of the squad (x = 0) for testing
-    if (state === 'playing') enemies.spawnDebugElite(0, crowd.center.z - 25);
+    toggleGodMode(); // v1.11.2: God Mode on/off
+  } else if (debugMode && e.code === 'Digit1') {
+    if (state === 'playing') spawnRandomDebugElite(); // v1.11.2: randomized spawn
   } else if (debugMode && e.code.startsWith('Digit')) {
-    // Digits 1-9: reserved hooks for future debug enemy types (clean no-op)
+    // Digits 2-9: reserved hooks for future debug enemy types (clean no-op)
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -370,7 +388,7 @@ tapToggle(document.getElementById('score-counter'), toggleFps);
 tapToggle(document.getElementById('squad-counter'), toggleFps);
 tapToggle(versionLabelEl, toggleDebug);
 tapToggle(debugSuperEl, () => {
-  if (state === 'playing') enemies.spawnDebugElite(0, crowd.center.z - 25);
+  if (state === 'playing') spawnRandomDebugElite(); // v1.11.2: same randomized spawn as Digit1
 });
 
 // --- Resize ------------------------------------------------------------------------

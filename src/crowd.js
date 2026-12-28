@@ -259,6 +259,7 @@ export class Crowd {
     this.laneSide = 0; // locked lane inside divider sections: -1 left, 0 free, +1 right
     this.clashDrag = 0; // v1.11.0: smoothed 0..clash.maxDrag, set by EnemyManager
     this.clashContacts = 0; // distinct alive enemies in physical contact
+    this.godMode = false; // v1.11.2: dev-mode invulnerability (0 key)
 
     this.soldiers = [];
     this.dying = []; // v1.9.3: collapsing meshes, kept in scene until fall ends
@@ -303,7 +304,7 @@ export class Crowd {
   }
 
   /** v1.9.1: remove up to n soldiers (barrel contact detonation). */
-  remove(n) { this.setCount(this.soldiers.length - Math.max(0, Math.round(n))); }
+  remove(n) { if (this.godMode) return; this.setCount(this.soldiers.length - Math.max(0, Math.round(n))); }
 
   addSoldiers(n) {
     this.setCount(this.soldiers.length + n);
@@ -345,7 +346,7 @@ export class Crowd {
 
   /** Remove one soldier at random (1-to-1 clash with an enemy). */
   loseSoldier() {
-    if (this.soldiers.length === 0) return;
+    if (this.godMode || this.soldiers.length === 0) return; // v1.11.2: God Mode
     const i = Math.floor(Math.random() * this.soldiers.length);
     const s = this.soldiers[i];
     this._spawnDeath(s);
@@ -355,6 +356,7 @@ export class Crowd {
 
   /** v1.9.6: barrel blast kills nearest `n` soldiers with radial knockback. */
   blastKill(n, ox, oz) {
+    if (this.godMode) return; // v1.11.2: God Mode
     const sorted = [...this.soldiers].sort((a, b) =>
       ((a.position.x - ox) ** 2 + (a.position.z - oz) ** 2) - ((b.position.x - ox) ** 2 + (b.position.z - oz) ** 2));
     for (const s of sorted.slice(0, Math.max(0, Math.round(n)))) {
@@ -429,6 +431,7 @@ export class Crowd {
     this.laneSide = 0;
     this.clashDrag = 0;
     this.clashContacts = 0;
+    this.godMode = false; // v1.11.2: fresh run starts vulnerable
     this.fireRateFactor = 1;
     this.spreadCount = 1;
     this.fireTimer = 0;

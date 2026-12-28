@@ -3,6 +3,11 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.11.2]
+- **Dev God Mode (`0` in dev mode):** squad invulnerable to melee contact, barrel explosions, and boss hits (`Crowd.godMode` guards `loseSoldier`/`blastKill`/`remove`); `GOD` HUD badge while active; cleared on fresh run or leaving dev mode.
+- **Randomized Super Soldier spawn (`1` in dev mode):** `x` randomized across the playable bridge width between rails, `z` randomized 12–34 units ahead of the squad (also used by the `+Super` touch badge).
+- **README refactor:** clean project overview (Overview, Controls & Dev Mode, Tech Stack & Project Structure, Getting Started); release history moved solely to `CHANGELOG.md`.
+
 ## [1.11.1]
 - **Heavier viscous drag:** `clash.maxDrag` 0.62→0.85, `perContact` 0.08→0.1; at max drag forward march drops to 18% and lateral disengagement to 25% of base speed.
 - **Melee dead-zone fixed:** melee damage now uses distance to the nearest soldier with radius 1.05 (was squad-center `clashRadius` 0.75, below the 0.85 push-out), so contacting aliens tick squad health/soldiers rapidly.
