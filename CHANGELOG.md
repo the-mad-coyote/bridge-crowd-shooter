@@ -3,6 +3,10 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.10.4]
+- **Moving alien packs no longer slide:** alien pool 28→48, nearRange 48→52; `_syncAlienModels` strictly prioritizes `enemy.moving === true` nearest-first and evicts farthest stationary pooled slots for movers.
+- **Walk clip guaranteed on move start:** stale `_charging` cleared on assign/release; `_setAlienLocomotion` forces `play()`, `paused=false`, `timeScale=1` for moving pooled aliens.
+
 ## [1.10.3]
 - **Divider-separated enemies stand still until reached:** when separated by an active center divider, enemies ahead of the squad (`enemy.z < squad.center.z - 1.0`) stand completely still facing +Z; only once the squad draws level (`enemy.z >= squad.center.z - 1.0`) do they pursue along -Z to clear the divider end.
 - **Walk animation for every moving enemy:** `_syncAlienModels` prioritizes `enemy.moving === true` for the near SkinnedMesh pool and plays the walk/sprint clip whenever `moving` is true (head-on, divider pursuit, or chase from behind).

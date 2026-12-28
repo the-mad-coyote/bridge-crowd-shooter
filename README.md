@@ -1,6 +1,11 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.10.3 · Vite + vanilla ES modules + three.js
+**Version:** v1.10.4 · Vite + vanilla ES modules + three.js
+
+v1.10.4: alien SkinnedMesh pool enlarged 28→48, nearRange 48→52; moving
+aliens strictly prioritized (nearest-first, evicting farthest stationary
+pooled slots) and walk/sprint clip guaranteed playing on the frame they
+start moving — no more sliding packs on the static far tier.
 
 v1.10.3: divider-separated enemies stand still facing +Z until the squad
 draws level (`enemy.z >= squad.center.z - 1.0`), then pursue along -Z;

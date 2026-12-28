@@ -211,6 +211,7 @@ export const alienMethods = {
    */
   _assignPoolSlot(slot, e) {
     slot.enemy = e;
+    slot._charging = undefined; // v1.10.4: clear stale locomotion state so walk activates this frame
     e._pooled = true;
     slot.wrap.visible = true;
     slot.wrap.position.set(e.x, 0, e.z);
@@ -244,6 +245,7 @@ export const alienMethods = {
       if (e.alive) this._writeAlienMatrix(e); // back to the far tier
     }
     slot.enemy = null;
+    slot._charging = undefined; // v1.10.4: recycled slot must not inherit previous enemy's locomotion
     slot.wrap.visible = false;
     // v1.9.17: reset recycled pool eye/glow so stale halos never flash on turned heads.
     slot.body.traverse((obj) => {
@@ -267,11 +269,16 @@ export const alienMethods = {
 
   /** v1.9.0: switch a pooled alien between idle and walk/sprint locomotion. */
   _setAlienLocomotion(slot, charging) {
-    if (!slot.mixer || slot._charging === charging) return;
+    if (!slot.mixer) return;
+    if (slot._charging === charging) {
+      // v1.10.4: guarantee playback even if action was stopped on (re)assign.
+      if (charging) { const clip = this._pickAlienClip('walk'); if (clip) { const a = slot.mixer.clipAction(clip); if (!a.isRunning()) { a.reset(); a.play(); } a.paused = false; a.timeScale = 1; } }
+      return;
+    }
     slot._charging = charging;
     slot.mixer.stopAllAction();
     const clip = this._pickAlienClip(charging ? 'walk' : 'idle');
-    if (clip) { const a = slot.mixer.clipAction(clip); a.reset(); a.play(); a.time = Math.random() * clip.duration; }
+    if (clip) { const a = slot.mixer.clipAction(clip); a.reset(); a.paused = false; a.timeScale = 1; a.play(); a.time = Math.random() * clip.duration; }
   },
 
   /**
@@ -327,7 +334,7 @@ export const alienMethods = {
     //    the band. Only runs when a slot is actually free.
     let freeSlots = 0;
     for (const slot of this.pool) if (!slot.enemy) freeSlots++;
-    if (freeSlots > 0) {
+    if (true) { // v1.10.4: run even when full — stationary eviction may free slots for movers
       const buf = this._assignBuf;
       buf.length = 0;
       const [nLo, nHi] = this.getActiveEnemyRange(squadZ, nearRange, nearRange);
@@ -339,9 +346,15 @@ export const alienMethods = {
         if (Math.abs(e.z - squadZ) >= nearRange) continue;
         buf.push(e);
       }
-      // v1.10.3: moving enemies get pool priority (any motion: head-on,
-      // divider pursuit, chase from behind), then nearest-first.
-      buf.sort((a, b) => ((b.moving ? 1 : 0) - (a.moving ? 1 : 0)) || ((b._charging ? 1 : 0) - (a._charging ? 1 : 0)) || Math.abs(a.z - squadZ) - Math.abs(b.z - squadZ));
+      // v1.10.4: strictly prioritize moving enemies nearest-first; evict
+      // farthest stationary pooled slots if movers would otherwise starve.
+      const movingCount = buf.reduce((n, e) => n + (e.moving === true ? 1 : 0), 0);
+      if (movingCount > freeSlots) {
+        const victims = this.pool.filter((s) => s.enemy && s.enemy.alive && s.enemy.moving !== true)
+          .sort((a, b) => Math.abs(b.enemy.z - squadZ) - Math.abs(a.enemy.z - squadZ));
+        for (const v of victims) { if (freeSlots >= movingCount) break; this._releasePoolSlot(v); freeSlots++; }
+      }
+      buf.sort((a, b) => ((b.moving === true ? 1 : 0) - (a.moving === true ? 1 : 0)) || Math.abs(a.z - squadZ) - Math.abs(b.z - squadZ));
       let slotIdx = 0;
       for (const e of buf) {
         while (slotIdx < this.pool.length && this.pool[slotIdx].enemy) slotIdx++;

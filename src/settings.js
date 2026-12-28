@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.10.3';
+export const GAME_VERSION = '1.10.4';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -276,8 +276,8 @@ export const SETTINGS = {
     // fallback for load failures.
     model: {
       url: '/models/character-alien.glb',
-      nearRange: 48, // v1.8.1: tightened for mobile/low-core (seamless vs far tier)
-      poolSize: 28, // v1.8.1: tightened from 40 (SkinnedMesh draw-call budget)
+      nearRange: 52, // v1.10.4: widened so charging packs 20-28 ahead enter animated tier
+      poolSize: 48, // v1.10.4: enlarged 28->48 so moving packs are not starved by stationary aliens
       height: 1.35, // target world height (matches the primitive enemy soldiers)
       idleClip: 'idle',
       walkClip: 'walk',
