@@ -640,16 +640,19 @@ export class Crowd {
       s.userData.isOuter = outer;
       let dirX = 0, dirZ = -1;
       if (outer) {
-        let best = null, bestD = Infinity;
+        // v1.10.2: 360° incl. trailing (t.z up to squad.z+14 via provider);
+        // prioritize close flank/rear (dz>0 / lateral) threats over front.
+        const score = (t) => { const d = Math.hypot(t.x - s.position.x, t.z - s.position.z); return d - (t.z > s.position.z ? 5 : 0) - (Math.abs(t.x - s.position.x) > 1 ? 2 : 0); };
+        let best = null, bestD = Infinity, bestScore = Infinity;
         for (const t of targets) {
           if (used.has(t)) continue;
-          const d = Math.hypot(t.x - s.position.x, t.z - s.position.z);
-          if (d <= p.range && d < bestD) { bestD = d; best = t; }
+          const d = Math.hypot(t.x - s.position.x, t.z - s.position.z), sc = score(t);
+          if (d <= p.range && sc < bestScore) { bestScore = sc; bestD = d; best = t; }
         }
-        if (!best) { // all distinct targets taken: fall back to nearest (single-soldier cycling)
+        if (!best) {
           for (const t of targets) {
-            const d = Math.hypot(t.x - s.position.x, t.z - s.position.z);
-            if (d <= p.range && d < bestD) { bestD = d; best = t; }
+            const d = Math.hypot(t.x - s.position.x, t.z - s.position.z), sc = score(t);
+            if (d <= p.range && sc < bestScore) { bestScore = sc; bestD = d; best = t; }
           }
         }
         if (best) { used.add(best); const l = bestD || 1; dirX = (best.x - s.position.x) / l; dirZ = (best.z - s.position.z) / l; }

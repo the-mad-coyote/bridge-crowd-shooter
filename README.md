@@ -1,6 +1,12 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.10.1 · Vite + vanilla ES modules + three.js
+**Version:** v1.10.2 · Vite + vanilla ES modules + three.js
+
+v1.10.2: overtaken/divider-separated enemies in `squad.z - 28..squad.z + 14`
+never freeze (behind margin >= 18, separated enemies run forward along their
+lane, overtaken enemies pursue); outer soldiers (all when count <= 8) target
+trailing enemies up to `squad.z + 14` within 22 units, prioritizing flank/rear
+threats and rotating full 360°.
 
 v1.10.1: enemies in the engagement band (squad.z − 28 to squad.z + 14, not
 divider-separated) always walk/advance toward the squad until melee contact;

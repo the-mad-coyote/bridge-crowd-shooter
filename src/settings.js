@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.10.1';
+export const GAME_VERSION = '1.10.2';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -88,7 +88,7 @@ export const SETTINGS = {
     fallenKnockbackVy: 3.4, // v1.9.6: blast upward arc initial vy
     maxZStretch: 1.7, // formation Z-stretch cap when squeezed into a narrow lane
     // v1.10.0: 360° perimeter targeting + tiered damage
-    perimeter: { range: 24, outerThreshold: 0.62, smallSquadMax: 6, innerDamage: 0.55, outerDamage: 1.45, turnRate: 10 },
+    perimeter: { range: 22, outerThreshold: 0.62, smallSquadMax: 8, innerDamage: 0.55, outerDamage: 1.45, turnRate: 10 },
     // Animated 3D soldier model (character-soldier.glb) + rifle
     // (weapon-shooter.glb), loaded once at startup. Every soldier is a
     // SkeletonUtils.clone with its own AnimationMixer: the walk clip (arm

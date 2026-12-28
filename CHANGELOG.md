@@ -3,6 +3,10 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.10.2]
+- **Fix overtaken/divider enemies freezing:** behind margin >= 18 (`squad.z + 18`); enemies in `squad.z - 28 <= z <= squad.z + 14` always step with running animation — divider-separated enemies run forward along their own lane, overtaken enemies pursue from behind.
+- **360° rear targeting:** perimeter range 22, all soldiers when count <= 8; candidate list includes trailing enemies up to `squad.z + 14`, prioritizing close flank/rear threats with full `atan2(dx, dz)` rotation.
+
 ## [1.10.1]
 - **Fix near-squad enemy walk freeze:** enemies in the engagement band `squad.z - 28 <= z <= squad.z + 14` that are not divider-separated now always steer and advance toward the squad center (`_charging = true`, walk/sprint clip) until melee contact — no dead-zone stalls.
 - **Red eyes strictly night-only:** far-tier `alienEyeInst`/`alienEyeGlowInst` matrices and near-pool `alien-eyes` overlays are now gated by `isNight && facingCamera`, so daytime aliens show only natural model eyes.

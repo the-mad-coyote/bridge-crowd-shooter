@@ -294,7 +294,7 @@ export const combatMethods = {
    *  outside active dividers (abs(x) >= 0.5). Last movement step in update(). */
   _separateMovingEnemies(crowdCenter) {
     const minDist = 0.85, cell = minDist;
-    const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 28, 25);
+    const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 28, 18);
     const movers = [], all = [];
     for (let i = lo; i < hi; i++) {
       const e = this.enemies[i];
@@ -354,8 +354,9 @@ export const combatMethods = {
       }
     }
 
-    // Active-range simulation: only the Z-window rotates/clashes.
-    const [aLo, aHi] = this.getActiveEnemyRange(crowdCenter.z, cfg.activeRange, cfg.activeRange);
+    // Active-range simulation: behind margin >= 18 (covers squad.z + 18,
+    // so overtaken enemies up to squad.z + 14 stay simulated on screen).
+    const [aLo, aHi] = this.getActiveEnemyRange(crowdCenter.z, cfg.activeRange, Math.max(cfg.activeRange, 18));
     for (let ai = aLo; ai < aHi + this._debugElites.length; ai++) {
       const e = ai < aHi ? this.enemies[ai] : this._debugElites[ai - aHi];
       if (ai < aHi && e._debug) continue;
@@ -368,18 +369,24 @@ export const combatMethods = {
       if (e.elite) {
         e._charging = false;
         e.rotY = Math.atan2(dx, dz); // elite faces squad
-      } else if (e.z >= crowdCenter.z - 28 && e.z <= crowdCenter.z + 14 && !(Math.sign(e.x) !== Math.sign(crowdCenter.x) && (inDividerSection(e.z, 1.0) || inDividerSection(crowdCenter.z, 0.5)))) {
-        // v1.10.1: engagement band [squad.z - 28, squad.z + 14], not divider-
-        // separated — always steer/advance toward squad center at chargeSpeed
-        // (0.85x squad speed) until melee contact; no dead-zone stall.
-        e._charging = true;
+      } else if (e.z >= crowdCenter.z - 28 && e.z <= crowdCenter.z + 14 && (Math.sign(e.x) !== Math.sign(crowdCenter.x) && (inDividerSection(e.z, 1.0) || inDividerSection(crowdCenter.z, 0.5)))) {
+        // v1.10.2: divider-separated (opposite lane) — run forward (-Z) along
+        // own lane, clamped outside divider, never freeze.
+        e._charging = true; e.moving = true;
+        e.z -= Math.min(SETTINGS.enemies.holdTheLine.chargeSpeed * dt, Math.max(0, e.z - (crowdCenter.z - 28)));
+        if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
+        e.rotY = Math.PI;
+      } else if (e.z >= crowdCenter.z - 28 && e.z <= crowdCenter.z + 14) {
+        // v1.10.2: engagement band [squad.z - 28, squad.z + 14] incl. overtaken
+        // (enemy.z > squad.z) — always steer/advance toward squad center.
+        e._charging = true; e.moving = true;
         const step = Math.min(d, SETTINGS.enemies.holdTheLine.chargeSpeed * dt);
         e.x += (dx / d) * step;
         e.z += (dz / d) * step;
         if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
         e.rotY = Math.atan2(dx, dz);
       } else {
-        e._charging = false;
+        e._charging = false; e.moving = false;
         e.rotY = 0;
         if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
       }
