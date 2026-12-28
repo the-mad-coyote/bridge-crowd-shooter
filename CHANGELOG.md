@@ -3,6 +3,10 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.10.0]
+- **Continuous forward march:** removed hold-the-line halt — squad always marches along -Z; enemies with `z >= squad.center.z - 28` pursue/converge on the squad center (divider-clamped, 2D separation), dealing 1-for-1 contact attrition.
+- **360° perimeter targeting & tiered damage:** outer ring (`hypot(slot) >= formationRadius * 0.62`, or all when count ≤ 6) scans enemies within 24 units in all directions, distributes across distinct targets, smoothly rotates yaw toward the target and fires from the rifle muzzle along the exact aim vector at 1.45× damage; inner core keeps yaw π / -Z fire at 0.55×.
+
 ## [1.9.17]
 - **Tighten eye-glow facing cull:** facing check raised from `Math.cos(enemy.yaw) > 0.05` to `> 0.28` (near pool, far-tier write, and far-tier cull) so eyes/night halos hide as soon as an alien turns sideways or away; eye-glow material explicitly `depthTest: true` and recycled pool eye/glow children reset to `visible = false`. Eye/glow face coordinates unchanged.
 - **Elite shield/sword across full view range:** `elite.nearRange` raised to 135 (matching visible fog range) with `elite.poolSize: 8`, and `_syncEliteModels` now uses `elite.nearRange` instead of `model.nearRange` (48), so distant Super Soldiers render with shield and sword immediately.

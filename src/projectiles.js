@@ -25,7 +25,7 @@ export class ProjectileSystem {
     this.pool = [];
     for (let i = 0; i < p.poolSize; i++) {
       this._write(i, 0, 0, 0, 0);
-      this.pool.push({ active: false, traveled: 0, x: 0, y: 0, z: 0 });
+      this.pool.push({ active: false, traveled: 0, x: 0, y: 0, z: 0, dx: 0, dz: -1, dmgMult: 1 });
     }
     this.inst.instanceMatrix.needsUpdate = true;
     this._cursor = 0;
@@ -45,8 +45,8 @@ export class ProjectileSystem {
     this.inst.instanceMatrix.needsUpdate = true;
   }
 
-  /** Fire a bullet from (x, y, z) toward -Z. Silently skips if pool is exhausted. */
-  fire(x, y, z) {
+  /** Fire a bullet from (x, y, z) along (dirX, dirZ) (default -Z). Silently skips if pool is exhausted. */
+  fire(x, y, z, dirX = 0, dirZ = -1, dmgMult = 1) {
     // Round-robin scan so all pool entries get used evenly
     for (let n = 0; n < this.pool.length; n++) {
       const i = (this._cursor + n) % this.pool.length;
@@ -56,6 +56,7 @@ export class ProjectileSystem {
       b.active = true;
       b.traveled = 0;
       b.x = x; b.y = y; b.z = z;
+      const len = Math.hypot(dirX, dirZ) || 1; b.dx = dirX / len; b.dz = dirZ / len; b.dmgMult = dmgMult;
       this._write(i, x, y, z, 1);
       this.inst.instanceMatrix.needsUpdate = true;
       return;
@@ -76,10 +77,10 @@ export class ProjectileSystem {
       const b = this.pool[i];
       if (!b.active) continue;
       const step = this.speed * dt;
-      b.z -= step;
+      b.x += b.dx * step; b.z += b.dz * step;
       b.traveled += step;
       this._hitPos.set(b.x, b.y, b.z);
-      if (this.onHit && this.onHit(this._hitPos)) {
+      if (this.onHit && this.onHit(this._hitPos, b.dmgMult)) {
         this._deactivate(i, b);
         continue;
       }

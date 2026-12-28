@@ -1,6 +1,12 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.9.17 · Vite + vanilla ES modules + three.js
+**Version:** v1.10.0 · Vite + vanilla ES modules + three.js
+
+v1.10.0: squad marches continuously forward (no hold-the-line halt); outer-ring
+soldiers (formation radius ≥ 62%, or all when ≤6) scan 360° within 24 units,
+distribute across distinct enemies, rotate smoothly and fire from the rifle
+muzzle at 1.45× damage, while the inner core fires forward (-Z) at 0.55×.
+Enemies beside/behind the squad (z ≥ squad.z − 28) pursue and converge.
 
 Enemy state machine: enemies beyond 28 units ahead stand still facing +Z;
 within 28 units ahead on open bridge (no divider) they proactively converge

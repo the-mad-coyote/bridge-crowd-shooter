@@ -175,8 +175,17 @@ export const combatMethods = {
     return false;
   },
 
+  /** v1.10.0: alive enemies (incl. debug elites + boss) for perimeter targeting. */
+  getPerimeterTargets() {
+    const out = [];
+    for (const e of this.enemies) if (e.alive) out.push(e);
+    for (const e of this._debugElites) if (e.alive && !out.includes(e)) out.push(e);
+    if (this.boss?.alive) out.push({ x: this.boss.mesh.position.x, z: this.boss.mesh.position.z });
+    return out;
+  },
+
   /** Bullet hit test against enemy soldiers. Consumes the bullet on a hit. */
-  hitTest(pos) {
+  hitTest(pos, dmgMult = 1) {
     const cfg = SETTINGS.enemies;
     const eliteCfg = cfg.elite;
     // Active-range culling: bullets only ever travel ~maxRange ahead of the
@@ -198,7 +207,7 @@ export const combatMethods = {
       // deflected by the riot shield and deal only `damageMultiplier` (~30%)
       // damage with metallic ricochet sparks; flank/rear hits bypass the
       // shield and deal full damage.
-      let dmg = cfg.bulletDamage;
+      let dmg = cfg.bulletDamage * dmgMult;
       let shielded = false;
       if (e.elite) {
         const frontal = dx * Math.sin(e.rotY) + dz * Math.cos(e.rotY);
@@ -236,7 +245,7 @@ export const combatMethods = {
       const bdx = pos.x - boss.mesh.position.x;
       const bdz = pos.z - boss.mesh.position.z;
       if (bdx * bdx + bdz * bdz < boss.hitRadius * boss.hitRadius && pos.y > 0 && pos.y < boss.hitMaxY) {
-        boss.hpLeft -= cfg.bulletDamage;
+        boss.hpLeft -= cfg.bulletDamage * dmgMult;
         this.effects.hitFlash(pos);
         if (boss.hpLeft <= 0) {
           this._defeatBoss();
@@ -357,38 +366,18 @@ export const combatMethods = {
       if (e.elite) {
         e._charging = false;
         e.rotY = Math.atan2(dx, dz); // elite faces squad
-      } else if (e.z >= crowdCenter.z - 28 && e.z < crowdCenter.z - 2.0 && !inDividerSection(e.z) && !inDividerSection(crowdCenter.z)) {
-        // v1.9.12: proactive head-on charge on open bridge — converge laterally
-        // toward squad.center.x and charge forward (+Z) head-on.
+      } else if (e.z >= crowdCenter.z - 28) {
+        // v1.10.0: within 28 ahead or beside/behind — pursue squad center at
+        // chargeSpeed (squad never halts). Divider sections clamp x to own lane.
         e._charging = true;
         const step = Math.min(d, SETTINGS.enemies.holdTheLine.chargeSpeed * dt);
         e.x += (dx / d) * step;
         e.z += (dz / d) * step;
+        if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
         e.rotY = Math.atan2(dx, dz);
-      } else if (e.z < crowdCenter.z - 2.0) {
-        // Rule 1: ahead of the squad (beyond 28 or divider-separated) — stationary at spawn, facing +Z.
+      } else {
         e._charging = false;
         e.rotY = 0;
-      } else {
-        // Rule 2: at/past the squad line.
-        const separated = Math.sign(e.x) !== Math.sign(crowdCenter.x) && (inDividerSection(e.z, 1.0) || inDividerSection(crowdCenter.z, 0.5));
-        e._charging = true;
-        if (separated) {
-          // Squad keeps marching (hasFrontLineEnemy ignores separated).
-          // Run forward -Z at chaseSpeed (chargeSpeed > squad speed) on own
-          // lane; next frame, once out of the divider, this becomes a charge.
-          const chaseSpeed = SETTINGS.enemies.holdTheLine.chargeSpeed;
-          e.z -= chaseSpeed * dt;
-          e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
-          e.rotY = Math.PI; // facing forward along -Z velocity
-        } else {
-          // Squad halts (holdLine) until eliminated. Charge the squad center.
-          const clen = d;
-          const step = Math.min(clen, SETTINGS.enemies.holdTheLine.chargeSpeed * dt);
-          e.x += (dx / clen) * step;
-          e.z += (dz / clen) * step;
-          e.rotY = Math.atan2(dx, dz);
-        }
       }
       this._writeEnemyMatrix(e);
 

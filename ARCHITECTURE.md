@@ -6,6 +6,13 @@
 
 Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run dev`
 
+> **v1.10.0:** Continuous forward march (no hold-the-line halt); enemies
+> `z >= squad.center.z - 28` pursue the squad center. 360° perimeter
+> targeting: outer ring (`hypot(slot) >= radius*0.62`, all if ≤6) scans 24
+> units, distributes distinct targets, smooth yaw, muzzle-aligned fire at
+> 1.45×; inner core yaw π / -Z at 0.55× (`Crowd._assignPerimeterTargets`,
+> `ProjectileSystem.fire(x,y,z,dirX,dirZ,dmgMult)`).
+>
 > **v1.9.3:** Moon y 18 / Sun y 26 (lowered 16, clear of top edge); soldier
 > death fall (`Crowd._spawnDeath`/`updateDying`, die/fall clip if present,
 > else `rotation.x` → -π/2 over 0.55s); `dying` state pauses 1.4s before

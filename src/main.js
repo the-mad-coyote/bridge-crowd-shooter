@@ -85,7 +85,8 @@ const barrels = new BarrelManager(scene, effects, crowd, layout);
 const pads = new PadTrack(scene, effects, crowd, layout.bossZ);
 
 // Bullets are consumed when they hit a barrel or an enemy soldier
-projectiles.onHit = (pos) => barrels.hitTest(pos) || enemies.hitTest(pos);
+projectiles.onHit = (pos, dmgMult) => barrels.hitTest(pos) || enemies.hitTest(pos, dmgMult);
+crowd.targetProvider = () => enemies.getPerimeterTargets(); // v1.10.0
 
 // Score awards (values in SETTINGS.score)
 enemies.onEnemyKilled = () => { score += SETTINGS.score.enemyKill; };
@@ -418,8 +419,7 @@ function frame() {
   fill.position.set(crowd.center.x, 3.5, snapZ);
 
   if (state === 'playing' && !paused) {
-    crowd.holdLine = enemies.hasFrontLineEnemy(crowd.center.z, crowd.center.x); // v1.9.0 hold-the-line (v1.9.8: divider-separated stragglers ignored)
-    crowd.update(dt);
+    crowd.update(dt); // v1.10.0: continuous march, no hold-the-line halt
     projectiles.update(dt);
     effects.update(dt);
     gates.update(dt, crowd);

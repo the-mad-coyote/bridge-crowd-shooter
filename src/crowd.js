@@ -205,6 +205,7 @@ function buildModelSoldier() {
   }
 
   g.userData.muzzle = muzzle;
+  g.userData.body = body; // v1.10.0: yaw applied here (native +Z, PI = -Z)
   g.userData.model = true;
   g.userData.spawnT = 0; // scale-in animation timer
   g.scale.setScalar(0.01);
@@ -249,7 +250,8 @@ export class Crowd {
     this.group = new THREE.Group();
     scene.add(this.group);
 
-    this.holdLine = false; // v1.9.0: set by main.js from EnemyManager front-line check
+    this.holdLine = false; // v1.10.0: retained for compat; squad never halts for it
+    this.targetProvider = null; // v1.10.0: () => [{x,z}] set by main.js (EnemyManager)
     this.center = new THREE.Vector3(0, 0, SETTINGS.crowd.startZ);
     this.targetX = 0;
     this.keyDir = 0; // -1 left, +1 right, 0 none (set by main.js input)
@@ -489,7 +491,7 @@ export class Crowd {
     // Smoothly slide the squad center toward the target
     const lerp = 1 - Math.exp(-10 * dt);
     this.center.x += (this.targetX - this.center.x) * lerp;
-    if (!this.holdLine) this.center.z -= c.speed * dt; // v1.9.0: hold-the-line halt (steering/fire continue)
+    this.center.z -= c.speed * dt; // v1.10.0: continuous forward march, never stall
     const stopped = this.zLimit !== null && this.center.z < this.zLimit;
     if (stopped) {
       this.center.z = this.zLimit; // stopped in front of the boss
@@ -562,6 +564,7 @@ export class Crowd {
       }
     }
 
+    this._assignPerimeterTargets(dt);
     this._updateFiring(dt);
     this.updateDying(dt); // v1.9.3: falls continue while squad still marches
   }
@@ -623,6 +626,46 @@ export class Crowd {
     return { minX, maxX };
   }
 
+  /** v1.10.0: classify outer/inner, distribute outer soldiers over distinct
+   *  nearby (<=24, 360°) targets, smooth yaw toward target or forward (PI). */
+  _assignPerimeterTargets(dt) {
+    const p = SETTINGS.crowd.perimeter;
+    let radius = 0;
+    for (const s of this.slots) radius = Math.max(radius, Math.hypot(s.x, s.z));
+    const targets = this.targetProvider ? this.targetProvider() : [];
+    const used = new Set();
+    for (let i = 0; i < this.soldiers.length; i++) {
+      const s = this.soldiers[i];
+      const outer = this.soldiers.length <= p.smallSquadMax || Math.hypot(this.slots[i].x, this.slots[i].z) >= radius * p.outerThreshold;
+      s.userData.isOuter = outer;
+      let dirX = 0, dirZ = -1;
+      if (outer) {
+        let best = null, bestD = Infinity;
+        for (const t of targets) {
+          if (used.has(t)) continue;
+          const d = Math.hypot(t.x - s.position.x, t.z - s.position.z);
+          if (d <= p.range && d < bestD) { bestD = d; best = t; }
+        }
+        if (!best) { // all distinct targets taken: fall back to nearest (single-soldier cycling)
+          for (const t of targets) {
+            const d = Math.hypot(t.x - s.position.x, t.z - s.position.z);
+            if (d <= p.range && d < bestD) { bestD = d; best = t; }
+          }
+        }
+        if (best) { used.add(best); const l = bestD || 1; dirX = (best.x - s.position.x) / l; dirZ = (best.z - s.position.z) / l; }
+      }
+      s.userData.dirX = dirX; s.userData.dirZ = dirZ;
+      s.userData.dmgMult = outer ? p.outerDamage : p.innerDamage;
+      const desired = Math.atan2(dirX, dirZ); // body native +Z: PI faces -Z
+      const cur = s.userData.body ? s.userData.body.rotation.y : s.rotation.y;
+      let diff = desired - cur;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const next = cur + diff * (1 - Math.exp(-p.turnRate * dt));
+      if (s.userData.body) s.userData.body.rotation.y = next; else s.rotation.y = Math.atan2(-dirX, -dirZ);
+    }
+  }
+
   _updateFiring(dt) {
     if (this.soldiers.length === 0) return;
     const c = SETTINGS.crowd;
@@ -647,11 +690,12 @@ export class Crowd {
         muzzle.set(s.position.x + 0.18, SETTINGS.projectiles.muzzleY, s.position.z - 0.55);
       }
 
-      // Spread shot: fan of bullets with lateral offsets
+      // Spread shot: fan perpendicular to aim dir (v1.10.0: 360° aim + tiered damage)
+      const dirX = s.userData.dirX ?? 0, dirZ = s.userData.dirZ ?? -1;
       const n = this.spreadCount;
       for (let k = 0; k < n; k++) {
         const off = (k - (n - 1) / 2) * u.spreadOffset;
-        this.projectiles.fire(muzzle.x + off, muzzle.y, muzzle.z);
+        this.projectiles.fire(muzzle.x - dirZ * off, muzzle.y, muzzle.z + dirX * off, dirX, dirZ, s.userData.dmgMult ?? 1);
       }
       this.effects.burst(muzzle, SETTINGS.colors.bullet, 2, 0.35);
       playShoot(); // v1.6.0: procedural rifle crack (55ms throttle inside sfx)
