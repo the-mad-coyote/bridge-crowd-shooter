@@ -3,6 +3,11 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.10.3]
+- **Divider-separated enemies stand still until reached:** when separated by an active center divider, enemies ahead of the squad (`enemy.z < squad.center.z - 1.0`) stand completely still facing +Z; only once the squad draws level (`enemy.z >= squad.center.z - 1.0`) do they pursue along -Z to clear the divider end.
+- **Walk animation for every moving enemy:** `_syncAlienModels` prioritizes `enemy.moving === true` for the near SkinnedMesh pool and plays the walk/sprint clip whenever `moving` is true (head-on, divider pursuit, or chase from behind).
+- **Tight post-clamping separation:** 3-iteration 2D separation (minDist 0.88) runs after all movement and divider/rail clamping, keyed on `enemy.moving`.
+
 ## [1.10.2]
 - **Fix overtaken/divider enemies freezing:** behind margin >= 18 (`squad.z + 18`); enemies in `squad.z - 28 <= z <= squad.z + 14` always step with running animation — divider-separated enemies run forward along their own lane, overtaken enemies pursue from behind.
 - **360° rear targeting:** perimeter range 22, all soldiers when count <= 8; candidate list includes trailing enemies up to `squad.z + 14`, prioritizing close flank/rear threats with full `atan2(dx, dz)` rotation.

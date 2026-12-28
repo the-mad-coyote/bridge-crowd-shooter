@@ -285,22 +285,23 @@ export const combatMethods = {
     }
   },
 
-  /** v1.9.15: 3-iteration 2D separation (minDist 0.85) — every moving enemy
-   *  is tested against ALL nearby alive enemies (moving + stationary) via a
-   *  spatial hash rebuilt each iteration, so charging rear-row aliens flow
-   *  around stationary front rows instead of clipping through them. Push is
-   *  full on the mover vs a stationary enemy, split 50/50 when both move
-   *  (each mover takes its half when processed). Clamped inside rails and
-   *  outside active dividers (abs(x) >= 0.5). Last movement step in update(). */
+  /** v1.10.3: 3-iteration 2D separation (minDist 0.88) — every moving enemy
+   *  (enemy.moving) is tested against ALL nearby alive enemies (moving +
+   *  stationary) via a spatial hash rebuilt each iteration, so charging
+   *  rear-row aliens flow around stationary front rows instead of clipping
+   *  through them. Push is full on the mover vs a stationary enemy, split
+   *  50/50 when both move (each mover takes its half when processed). Clamped
+   *  inside rails and outside active dividers (abs(x) >= 0.5). Run after all
+   *  movement and divider/rail clamping in update() — last movement step. */
   _separateMovingEnemies(crowdCenter) {
-    const minDist = 0.85, cell = minDist;
+    const minDist = 0.88, cell = minDist;
     const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 28, 18);
     const movers = [], all = [];
     for (let i = lo; i < hi; i++) {
       const e = this.enemies[i];
       if (!e.alive) continue;
       all.push(e);
-      if (!e.elite && e._charging) movers.push(e);
+      if (!e.elite && e.moving) movers.push(e);
     }
     const railX = SETTINGS.bridge.width / 2 - 0.5;
     for (let iter = 0; iter < 3; iter++) {
@@ -318,9 +319,9 @@ export const combatMethods = {
             if (o === e) continue;
             let dx = e.x - o.x, dz = e.z - o.z, d2 = dx * dx + dz * dz;
             if (d2 >= minDist * minDist) continue;
-            if (d2 === 0) { px += minDist * (o._charging ? 0.5 : 1); continue; }
+            if (d2 === 0) { px += minDist * (o.moving ? 0.5 : 1); continue; }
             const d = Math.sqrt(d2);
-            const push = (minDist - d) * (o._charging ? 0.5 : 1);
+            const push = (minDist - d) * (o.moving ? 0.5 : 1);
             px += (dx / d) * push; pz += (dz / d) * push;
           }
         }
@@ -370,12 +371,19 @@ export const combatMethods = {
         e._charging = false;
         e.rotY = Math.atan2(dx, dz); // elite faces squad
       } else if (e.z >= crowdCenter.z - 28 && e.z <= crowdCenter.z + 14 && (Math.sign(e.x) !== Math.sign(crowdCenter.x) && (inDividerSection(e.z, 1.0) || inDividerSection(crowdCenter.z, 0.5)))) {
-        // v1.10.2: divider-separated (opposite lane) — run forward (-Z) along
-        // own lane, clamped outside divider, never freeze.
-        e._charging = true; e.moving = true;
-        e.z -= Math.min(SETTINGS.enemies.holdTheLine.chargeSpeed * dt, Math.max(0, e.z - (crowdCenter.z - 28)));
-        if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
-        e.rotY = Math.PI;
+        // v1.10.3: divider-separated (opposite lane) — stand completely still
+        // facing +Z until squad draws level (enemy.z >= squad.z - 1.0); only
+        // then pursue forward (-Z) along own lane, clamped outside divider.
+        if (e.z < crowdCenter.z - 1.0) {
+          e._charging = false; e.moving = false;
+          if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
+          e.rotY = 0;
+        } else {
+          e._charging = true; e.moving = true;
+          e.z -= Math.min(SETTINGS.enemies.holdTheLine.chargeSpeed * dt, Math.max(0, e.z - (crowdCenter.z - 28)));
+          if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -0.5) : Math.max(e.x, 0.5);
+          e.rotY = Math.PI;
+        }
       } else if (e.z >= crowdCenter.z - 28 && e.z <= crowdCenter.z + 14) {
         // v1.10.2: engagement band [squad.z - 28, squad.z + 14] incl. overtaken
         // (enemy.z > squad.z) — always steer/advance toward squad center.

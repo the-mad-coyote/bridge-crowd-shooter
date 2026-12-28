@@ -339,8 +339,9 @@ export const alienMethods = {
         if (Math.abs(e.z - squadZ) >= nearRange) continue;
         buf.push(e);
       }
-      // v1.9.0: charging enemies get pool priority, then nearest-first.
-      buf.sort((a, b) => ((b._charging ? 1 : 0) - (a._charging ? 1 : 0)) || Math.abs(a.z - squadZ) - Math.abs(b.z - squadZ));
+      // v1.10.3: moving enemies get pool priority (any motion: head-on,
+      // divider pursuit, chase from behind), then nearest-first.
+      buf.sort((a, b) => ((b.moving ? 1 : 0) - (a.moving ? 1 : 0)) || ((b._charging ? 1 : 0) - (a._charging ? 1 : 0)) || Math.abs(a.z - squadZ) - Math.abs(b.z - squadZ));
       let slotIdx = 0;
       for (const e of buf) {
         while (slotIdx < this.pool.length && this.pool[slotIdx].enemy) slotIdx++;
@@ -353,7 +354,7 @@ export const alienMethods = {
     for (const slot of this.pool) {
       if (!slot.enemy) continue;
       const e = slot.enemy;
-      this._setAlienLocomotion(slot, !!e._charging); // v1.9.0 walk while charging
+      this._setAlienLocomotion(slot, !!e.moving); // v1.10.3 walk/sprint whenever moving
       if (slot.mixer) slot.mixer.update(dt);
       slot.wrap.position.set(e.x, 0, e.z);
       slot.wrap.rotation.y = e.rotY;

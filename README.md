@@ -1,6 +1,11 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.10.2 · Vite + vanilla ES modules + three.js
+**Version:** v1.10.3 · Vite + vanilla ES modules + three.js
+
+v1.10.3: divider-separated enemies stand still facing +Z until the squad
+draws level (`enemy.z >= squad.center.z - 1.0`), then pursue along -Z;
+every `moving` enemy gets near-pool priority and the walk/sprint clip;
+3-iteration 2D separation (minDist 0.88) runs after all movement/clamping.
 
 v1.10.2: overtaken/divider-separated enemies in `squad.z - 28..squad.z + 14`
 never freeze (behind margin >= 18, separated enemies run forward along their
