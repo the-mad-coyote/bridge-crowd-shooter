@@ -647,22 +647,15 @@ export class Crowd {
       const outer = this.soldiers.length <= p.smallSquadMax || Math.hypot(this.slots[i].x, this.slots[i].z) >= radius * p.outerThreshold;
       s.userData.isOuter = outer;
       let dirX = 0, dirZ = -1;
+      let turnRate = p.turnRate;
       if (outer) {
-        // v1.10.2: 360° incl. trailing (t.z up to squad.z+14 via provider);
-        // prioritize close flank/rear (dz>0 / lateral) threats over front.
-        const score = (t) => { const d = Math.hypot(t.x - s.position.x, t.z - s.position.z); return d - (t.z > s.position.z ? 5 : 0) - (Math.abs(t.x - s.position.x) > 1 ? 2 : 0); };
-        let best = null, bestD = Infinity, bestScore = Infinity;
-        for (const t of targets) {
-          if (used.has(t)) continue;
-          const d = Math.hypot(t.x - s.position.x, t.z - s.position.z), sc = score(t);
-          if (d <= p.range && sc < bestScore) { bestScore = sc; bestD = d; best = t; }
-        }
-        if (!best) {
-          for (const t of targets) {
-            const d = Math.hypot(t.x - s.position.x, t.z - s.position.z), sc = score(t);
-            if (d <= p.range && sc < bestScore) { bestScore = sc; bestD = d; best = t; }
-          }
-        }
+        // v1.11.1: flank/rear threats (dz>0 or lateral-dominant) within
+        // flankRearRange get top priority for the nearest outer soldiers.
+        const isFlankRear = (t) => { const dx = t.x - s.position.x, dz = t.z - s.position.z; return dz > 0 || Math.abs(dx) > Math.abs(dz); };
+        const pick = (filter) => { let b = null, bd = Infinity; for (const t of targets) { if (used.has(t) || !filter(t)) continue; const d = Math.hypot(t.x - s.position.x, t.z - s.position.z); if (d < bd) { bd = d; b = t; } } return [b, bd]; };
+        let [best, bestD] = pick((t) => isFlankRear(t) && Math.hypot(t.x - s.position.x, t.z - s.position.z) <= p.flankRearRange);
+        if (best) turnRate = p.flankTurnRate;
+        else [best, bestD] = pick((t) => Math.hypot(t.x - s.position.x, t.z - s.position.z) <= p.range);
         if (best) { used.add(best); const l = bestD || 1; dirX = (best.x - s.position.x) / l; dirZ = (best.z - s.position.z) / l; }
       }
       s.userData.dirX = dirX; s.userData.dirZ = dirZ;
@@ -672,7 +665,7 @@ export class Crowd {
       let diff = desired - cur;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      const next = cur + diff * (1 - Math.exp(-p.turnRate * dt));
+      const next = cur + diff * (1 - Math.exp(-turnRate * dt));
       if (s.userData.body) s.userData.body.rotation.y = next; else s.rotation.y = Math.atan2(-dirX, -dirZ);
     }
   }
@@ -701,8 +694,10 @@ export class Crowd {
         muzzle.set(s.position.x + 0.18, SETTINGS.projectiles.muzzleY, s.position.z - 0.55);
       }
 
-      // Spread shot: fan perpendicular to aim dir (v1.10.0: 360° aim + tiered damage)
-      const dirX = s.userData.dirX ?? 0, dirZ = s.userData.dirZ ?? -1;
+      // v1.11.1: fire along the ACTUAL aimed muzzle direction (body yaw),
+      // so bullets never hit enemies the soldier isn't facing.
+      let dirX = s.userData.dirX ?? 0, dirZ = s.userData.dirZ ?? -1;
+      if (s.userData.body) { const yaw = s.userData.body.rotation.y; dirX = Math.sin(yaw); dirZ = Math.cos(yaw); }
       const n = this.spreadCount;
       for (let k = 0; k < n; k++) {
         const off = (k - (n - 1) / 2) * u.spreadOffset;

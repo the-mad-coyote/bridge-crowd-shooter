@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.11.0';
+export const GAME_VERSION = '1.11.1';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -88,11 +88,13 @@ export const SETTINGS = {
     fallenKnockbackVy: 3.4, // v1.9.6: blast upward arc initial vy
     maxZStretch: 1.7, // formation Z-stretch cap when squeezed into a narrow lane
     // v1.10.0: 360° perimeter targeting + tiered damage
-    perimeter: { range: 22, outerThreshold: 0.62, smallSquadMax: 8, innerDamage: 0.55, outerDamage: 1.45, turnRate: 10 },
-    // v1.11.0: viscous crowd-vs-horde clash. clashDrag 0..maxDrag (smoothed
+    // v1.11.1: flank/rear threats within flankRearRange get top priority for
+    // nearest outer-ring soldiers and the much faster flankTurnRate.
+    perimeter: { range: 22, outerThreshold: 0.62, smallSquadMax: 8, innerDamage: 0.55, outerDamage: 1.45, turnRate: 10, flankRearRange: 7, flankTurnRate: 28 },
+    // v1.11.1: viscous crowd-vs-horde clash. clashDrag 0..maxDrag (smoothed
     // from distinct contacting aliens) scales forward speed to forwardMin
-    // and lateral steering to lateralMin of normal.
-    clash: { contactRadius: 0.85, maxDrag: 0.62, forwardMin: 0.38, lateralMin: 0.45, perContact: 0.08, smoothRate: 6 },
+    // (18%) and lateral steering to lateralMin (25%) of normal in dense contact.
+    clash: { contactRadius: 0.85, maxDrag: 0.85, forwardMin: 0.18, lateralMin: 0.25, perContact: 0.1, smoothRate: 6 },
     // Animated 3D soldier model (character-soldier.glb) + rifle
     // (weapon-shooter.glb), loaded once at startup. Every soldier is a
     // SkeletonUtils.clone with its own AnimationMixer: the walk clip (arm
@@ -188,6 +190,9 @@ export const SETTINGS = {
     hp: 5, // tuned for sustained fire through dense blocks (2 was too fragile)
     bulletDamage: 1,
     clashRadius: 0.75,
+    // v1.11.1: melee damage radius from the NEAREST soldier (not squad center);
+    // > contactRadius 0.85 so push-out contact still ticks damage.
+    meleeRadius: 1.05,
     // v1.11.0: melee attrition inside a clinch scales +40%..+85% with clashDrag.
     clashDamage: { minBonus: 0.4, maxBonus: 0.85 },
     waveLead: 30, // carpet blocks spawn this far ahead of the squad

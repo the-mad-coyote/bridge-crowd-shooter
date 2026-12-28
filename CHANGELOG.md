@@ -3,6 +3,11 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.11.1]
+- **Heavier viscous drag:** `clash.maxDrag` 0.62→0.85, `perContact` 0.08→0.1; at max drag forward march drops to 18% and lateral disengagement to 25% of base speed.
+- **Melee dead-zone fixed:** melee damage now uses distance to the nearest soldier with radius 1.05 (was squad-center `clashRadius` 0.75, below the 0.85 push-out), so contacting aliens tick squad health/soldiers rapidly.
+- **Turn-to-target:** flank/rear enemies within 7 units get top priority for nearest outer-ring soldiers, yaw lerps at 28/s (vs 10/s), and bullets fire along the actual body-yaw muzzle direction only.
+
 ## [1.11.0]
 - **Viscous crowd-vs-horde clash:** physical contact radius 0.85; soldiers shove contacting aliens outward/forward (heavy wedge parting, clamped inside rails/outside dividers); smoothed `clashDrag` (0→0.62) slows forward march to ~38% and lateral steering to ~45% in dense crowds; melee attrition escalates +40%..+85% with `clashDrag`.
 

@@ -372,6 +372,12 @@ export const combatMethods = {
     this.crowd.clashDrag += (target - this.crowd.clashDrag) * (1 - Math.exp(-cc.smoothRate * dt));
   },
 
+  _nearestSoldierDist(e) {
+    let best = Infinity;
+    for (const s of this.crowd.soldiers) { const d = Math.hypot(e.x - s.position.x, e.z - s.position.z); if (d < best) best = d; }
+    return best;
+  },
+
   update(dt, crowdCenter) {
     const cfg = SETTINGS.enemies;
     this._squadZ = crowdCenter.z;
@@ -446,7 +452,8 @@ export const combatMethods = {
         // `soldiers.length === 0` check). The elite itself is only removed by
         // bullets, never by contact.
         this._updateEliteSwing(e, d, dt);
-      } else if (d < cfg.clashRadius) {
+      } else if (this._nearestSoldierDist(e) < (cfg.meleeRadius ?? 1.05)) {
+        // v1.11.1: melee from nearest soldier (1.05 > 0.85 push-out), not center.
         playEnemyDie(Math.abs(e.z - crowdCenter.z)); // v1.6.2: clash death cry
         this.effects.burst(_enemyPos.set(e.x, 0.8, e.z), 0xff6655, 6, 0.55);
         this._removeEnemy(e);

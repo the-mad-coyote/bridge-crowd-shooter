@@ -1,6 +1,11 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.11.0 · Vite + vanilla ES modules + three.js
+**Version:** v1.11.1 · Vite + vanilla ES modules + three.js
+
+v1.11.1: heavier viscous drag (forward 18% / lateral 25% at max drag),
+melee damage radius 1.05 from the nearest soldier (no dead-zone vs the
+0.85 push-out), and flank/rear turn-to-target — outer soldiers prioritize
+enemies within 7 units, yaw at 28/s, and fire only along the aimed muzzle.
 
 v1.11.0: viscous crowd-vs-horde clash — 0.85 physical contact, heavy wedge
 parting, smoothed `clashDrag` slowing forward to ~38% and lateral steering
