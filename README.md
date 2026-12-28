@@ -1,6 +1,10 @@
 # Bridge Crowd Shooter
 
-**Version:** v1.10.4 · Vite + vanilla ES modules + three.js
+**Version:** v1.11.0 · Vite + vanilla ES modules + three.js
+
+v1.11.0: viscous crowd-vs-horde clash — 0.85 physical contact, heavy wedge
+parting, smoothed `clashDrag` slowing forward to ~38% and lateral steering
+to ~45% in dense crowds, melee attrition +40%..+85% in clinches.
 
 v1.10.4: alien SkinnedMesh pool enlarged 28→48, nearRange 48→52; moving
 aliens strictly prioritized (nearest-first, evicting farthest stationary

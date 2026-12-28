@@ -257,6 +257,8 @@ export class Crowd {
     this.keyDir = 0; // -1 left, +1 right, 0 none (set by main.js input)
     this.zLimit = null; // forward stop line (e.g. in front of the boss)
     this.laneSide = 0; // locked lane inside divider sections: -1 left, 0 free, +1 right
+    this.clashDrag = 0; // v1.11.0: smoothed 0..clash.maxDrag, set by EnemyManager
+    this.clashContacts = 0; // distinct alive enemies in physical contact
 
     this.soldiers = [];
     this.dying = []; // v1.9.3: collapsing meshes, kept in scene until fall ends
@@ -425,6 +427,8 @@ export class Crowd {
     this.keyDir = 0;
     this.zLimit = null;
     this.laneSide = 0;
+    this.clashDrag = 0;
+    this.clashContacts = 0;
     this.fireRateFactor = 1;
     this.spreadCount = 1;
     this.fireTimer = 0;
@@ -477,9 +481,13 @@ export class Crowd {
     const c = SETTINGS.crowd;
     const prevZ = this.center.z;
 
+    // v1.11.0: viscous drag — sticky lateral disengagement while in a clinch.
+    const dragFrac = c.clash.maxDrag > 0 ? Math.min(1, this.clashDrag / c.clash.maxDrag) : 0;
+    const lateralFactor = 1 - (1 - c.clash.lateralMin) * dragFrac;
+    const forwardFactor = 1 - (1 - c.clash.forwardMin) * dragFrac;
     // Keyboard steering feeds into the same target position
     if (this.keyDir !== 0) {
-      this.targetX += this.keyDir * c.keySteerSpeed * dt;
+      this.targetX += this.keyDir * c.keySteerSpeed * lateralFactor * dt;
     }
     // Clamp the steering target to the active lane bounds every frame (and in
     // steerByDrag) so dragging past a railing never accumulates overshoot —
@@ -489,9 +497,9 @@ export class Crowd {
     this.targetX = clamp(this.targetX, bounds.minX, bounds.maxX);
 
     // Smoothly slide the squad center toward the target
-    const lerp = 1 - Math.exp(-10 * dt);
+    const lerp = 1 - Math.exp(-10 * lateralFactor * dt);
     this.center.x += (this.targetX - this.center.x) * lerp;
-    this.center.z -= c.speed * dt; // v1.10.0: continuous forward march, never stall
+    this.center.z -= c.speed * forwardFactor * dt; // v1.11.0: viscous forward drag
     const stopped = this.zLimit !== null && this.center.z < this.zLimit;
     if (stopped) {
       this.center.z = this.zLimit; // stopped in front of the boss

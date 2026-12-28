@@ -3,6 +3,9 @@
 All notable changes to Bridge Crowd Shooter. Version is kept in sync between
 `package.json` and `GAME_VERSION` in `src/settings.js`.
 
+## [1.11.0]
+- **Viscous crowd-vs-horde clash:** physical contact radius 0.85; soldiers shove contacting aliens outward/forward (heavy wedge parting, clamped inside rails/outside dividers); smoothed `clashDrag` (0→0.62) slows forward march to ~38% and lateral steering to ~45% in dense crowds; melee attrition escalates +40%..+85% with `clashDrag`.
+
 ## [1.10.4]
 - **Moving alien packs no longer slide:** alien pool 28→48, nearRange 48→52; `_syncAlienModels` strictly prioritizes `enemy.moving === true` nearest-first and evicts farthest stationary pooled slots for movers.
 - **Walk clip guaranteed on move start:** stale `_charging` cleared on assign/release; `_setAlienLocomotion` forces `play()`, `paused=false`, `timeScale=1` for moving pooled aliens.

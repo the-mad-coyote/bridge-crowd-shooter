@@ -1,5 +1,5 @@
 /** Semantic version of the game — keep in sync with package.json + CHANGELOG.md. */
-export const GAME_VERSION = '1.10.4';
+export const GAME_VERSION = '1.11.0';
 
 export const SETTINGS = {
   // Multi-stage progression: each stage adds bridge length and scales
@@ -89,6 +89,10 @@ export const SETTINGS = {
     maxZStretch: 1.7, // formation Z-stretch cap when squeezed into a narrow lane
     // v1.10.0: 360° perimeter targeting + tiered damage
     perimeter: { range: 22, outerThreshold: 0.62, smallSquadMax: 8, innerDamage: 0.55, outerDamage: 1.45, turnRate: 10 },
+    // v1.11.0: viscous crowd-vs-horde clash. clashDrag 0..maxDrag (smoothed
+    // from distinct contacting aliens) scales forward speed to forwardMin
+    // and lateral steering to lateralMin of normal.
+    clash: { contactRadius: 0.85, maxDrag: 0.62, forwardMin: 0.38, lateralMin: 0.45, perContact: 0.08, smoothRate: 6 },
     // Animated 3D soldier model (character-soldier.glb) + rifle
     // (weapon-shooter.glb), loaded once at startup. Every soldier is a
     // SkeletonUtils.clone with its own AnimationMixer: the walk clip (arm
@@ -184,6 +188,8 @@ export const SETTINGS = {
     hp: 5, // tuned for sustained fire through dense blocks (2 was too fragile)
     bulletDamage: 1,
     clashRadius: 0.75,
+    // v1.11.0: melee attrition inside a clinch scales +40%..+85% with clashDrag.
+    clashDamage: { minBonus: 0.4, maxBonus: 0.85 },
     waveLead: 30, // carpet blocks spawn this far ahead of the squad
     // v1.1.3: strict start safe zone — no carpet enemy may spawn within this
     // many Z units of the player's start position (crowd.startZ). Defense in

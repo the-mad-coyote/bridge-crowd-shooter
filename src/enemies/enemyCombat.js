@@ -334,6 +334,44 @@ export const combatMethods = {
     }
   },
 
+  /** v1.11.0: soldiers are heavier — push contacting (non-elite) aliens out
+   *  of contactRadius along soldier->enemy (plus a -Z wedge bias away from
+   *  the formation), clamped inside rails / outside active dividers; count
+   *  distinct contacts and smooth crowd.clashDrag toward perContact*count. */
+  _resolveCrowdClash(crowdCenter, dt) {
+    const cc = SETTINGS.crowd.clash;
+    const soldiers = this.crowd.soldiers;
+    if (!soldiers.length) { this.crowd.clashContacts = 0; this.crowd.clashDrag += (0 - this.crowd.clashDrag) * (1 - Math.exp(-cc.smoothRate * dt)); return; }
+    const [lo, hi] = this.getActiveEnemyRange(crowdCenter.z, 6, 6);
+    const railX = SETTINGS.bridge.width / 2 - SETTINGS.bridge.railInnerX - SETTINGS.crowd.soldierRadius;
+    let contacts = 0;
+    const check = (e) => {
+      if (!e.alive || e.elite) return;
+      let hit = false;
+      for (const s of soldiers) {
+        let dx = e.x - s.position.x, dz = e.z - s.position.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= cc.contactRadius * cc.contactRadius) continue;
+        hit = true;
+        if (d2 < 1e-6) { dx = e.x - crowdCenter.x || 1; dz = e.z - crowdCenter.z - 1; }
+        const d = Math.hypot(dx, dz) || 1;
+        // Wedge: outward from soldier + forward (-Z) away from formation.
+        let px = dx / d, pz = dz / d - 0.35;
+        const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
+        e.x += px * (cc.contactRadius - d); e.z += pz * (cc.contactRadius - d);
+        e.x = Math.min(railX, Math.max(-railX, e.x));
+        if (inDividerSection(e.z)) e.x = e.x < 0 ? Math.min(e.x, -SETTINGS.bridge.dividerHalfWidth) : Math.max(e.x, SETTINGS.bridge.dividerHalfWidth);
+        this._writeEnemyMatrix(e);
+      }
+      if (hit) contacts++;
+    };
+    for (let i = lo; i < hi; i++) check(this.enemies[i]);
+    for (const e of this._debugElites) check(e);
+    this.crowd.clashContacts = contacts;
+    const target = Math.min(cc.maxDrag, contacts * cc.perContact);
+    this.crowd.clashDrag += (target - this.crowd.clashDrag) * (1 - Math.exp(-cc.smoothRate * dt));
+  },
+
   update(dt, crowdCenter) {
     const cfg = SETTINGS.enemies;
     this._squadZ = crowdCenter.z;
@@ -413,10 +451,15 @@ export const combatMethods = {
         this.effects.burst(_enemyPos.set(e.x, 0.8, e.z), 0xff6655, 6, 0.55);
         this._removeEnemy(e);
         this.crowd.loseSoldier();
+        // v1.11.0: escalating attrition — extra loss with prob = bonus
+        // (+40%..+85% of clashDrag/maxDrag) while bogged down in a dense clinch.
+        const dragFrac = SETTINGS.crowd.clash.maxDrag > 0 ? Math.min(1, (this.crowd.clashDrag || 0) / SETTINGS.crowd.clash.maxDrag) : 0;
+        if (dragFrac > 0 && Math.random() < cfg.clashDamage.minBonus + (cfg.clashDamage.maxBonus - cfg.clashDamage.minBonus) * dragFrac) this.crowd.loseSoldier();
       }
     }
 
     this._separateMovingEnemies(crowdCenter); // v1.9.9
+    this._resolveCrowdClash(crowdCenter, dt); // v1.11.0: wedge parting + clashDrag
 
     // Two-tier alien LOD: near-tier pool clones advance here; the far tier is
     // drawn by the instanced alien batches (matrices kept in sync above).

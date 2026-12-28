@@ -6,6 +6,11 @@
 
 Vite + vanilla ES modules + three.js. Build: `npm run build` · Dev: `npm run dev`
 
+> **v1.11.0:** Viscous clash: `_resolveCrowdClash` (contact 0.85, heavy wedge
+> push, rail/divider clamps) smooths `crowd.clashDrag` 0→0.62; `Crowd.update`
+> scales forward to ~38% / lateral to ~45% at max drag; melee extra-loss
+> probability +40%..+85% with drag.
+>
 > **v1.10.0:** Continuous forward march (no hold-the-line halt); enemies
 > `z >= squad.center.z - 28` pursue the squad center. 360° perimeter
 > targeting: outer ring (`hypot(slot) >= radius*0.62`, all if ≤6) scans 24
